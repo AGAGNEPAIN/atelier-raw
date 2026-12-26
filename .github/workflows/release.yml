@@ -1,0 +1,44 @@
+name: Build release
+
+# Sur une étiquette « v1.2.3 » : publie la version. À la main : construit seulement.
+# Les minutes macOS d'un dépôt privé comptent dix fois : pas de build à chaque envoi.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  macos:
+    name: macOS Apple Silicon
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Rust stable
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+
+      - name: L'étiquette correspond à la version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+
+      - name: Tests
+        run: cargo test --release --locked --target aarch64-apple-darwin
+
+      - name: Application
+        run: sh packaging/build-app.sh
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: atelier-raw-macos-arm64
+          path: dist/*.zip
+          if-no-files-found: error
+
+      - name: Publier la version
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/*.zip --verify-tag --title "Atelier RAW ${GITHUB_REF_NAME#v}" --generate-notes

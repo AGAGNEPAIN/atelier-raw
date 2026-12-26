@@ -1,0 +1,35 @@
+[package]
+name = "atelier-raw"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+dirs = "7.0.0"
+eframe = "0.38.1"
+egui = "0.38.1"
+egui-phosphor = "0.15.0"
+image = "0.25.10"
+jpeg-encoder = "0.7.1"
+kamadak-exif = "0.6.2"
+rfd = "0.18.0"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+
+[target.'cfg(target_os="macos")'.dependencies]
+block2 = "0.6.2"
+dispatch2 = "0.3.1"
+objc2 = "0.6.5"
+objc2-foundation = "0.3.2"
+objc2-image-capture-core = "0.3.2"
+winit = "0.30.13"
+
+[profile.release]
+lto = "thin"
+strip = true
+
+# Décoder et réduire des photos de 26 Mpx est bien trop lent sans optimisation.
+[profile.dev]
+opt-level = 2
+
+[profile.dev.package."*"]
+opt-level = 3
