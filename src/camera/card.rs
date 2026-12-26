@@ -2,12 +2,16 @@
 //! aperçu et copie vers l'ordinateur. Uniquement des lectures : rien n'est
 //! jamais écrit ni effacé sur la carte.
 
+use crate::lang::tr;
+
 use image::DynamicImage;
 use std::io::{Cursor, Read};
 use std::path::{Path, PathBuf};
 
 /// L'appareil ne répond plus : inutile de continuer la copie.
-pub const STALLED: &str = "l'appareil ne répond plus";
+pub fn stalled() -> &'static str {
+    tr("the camera stopped responding", "l'appareil ne répond plus")
+}
 /// Le début d'une photo : assez pour l'Exif et sa vignette.
 const HEAD: u64 = 72 << 10;
 
@@ -34,7 +38,7 @@ pub trait Card {
 fn read_exact(card: &dyn Card, file: &CardFile, offset: u64, length: u64) -> Result<Vec<u8>, String> {
     let data = card.read(file.id, offset, length)?;
     if data.len() as u64 != length {
-        return Err("lecture incomplète de la carte".into());
+        return Err(tr("the card was not read completely", "lecture incomplète de la carte").into());
     }
     Ok(data)
 }
@@ -47,7 +51,7 @@ fn jpeg_span(head: &[u8], file: &CardFile) -> Result<(u64, u64), String> {
     let word = |at: usize| head.get(at..at + 4).map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]) as u64);
     match (word(84), word(88)) {
         (Some(o), Some(l)) if l > 0 && l <= 64 << 20 && o + l <= file.size => Ok((o, l)),
-        _ => Err("RAF sans image intégrée".into()),
+        _ => Err(tr("RAF without an embedded image", "RAF sans image intégrée").into()),
     }
 }
 
@@ -55,7 +59,7 @@ fn jpeg_span(head: &[u8], file: &CardFile) -> Result<(u64, u64), String> {
 pub fn thumbnail(card: &dyn Card, file: &CardFile) -> Result<DynamicImage, String> {
     let head = read_exact(card, file, 0, HEAD.min(file.size))?;
     let (offset, _) = jpeg_span(&head, file)?;
-    let jpeg = head.get(offset as usize..).ok_or("photo illisible")?;
+    let jpeg = head.get(offset as usize..).ok_or(tr("unreadable photo", "photo illisible"))?;
     let x = exif::Reader::new().read_from_container(&mut Cursor::new(jpeg)).map_err(|e| e.to_string())?;
     let field = |tag, ifd| x.get_field(tag, ifd).and_then(|f| f.value.get_uint(0));
     let start = field(exif::Tag::JPEGInterchangeFormat, exif::In::THUMBNAIL);
@@ -63,7 +67,7 @@ pub fn thumbnail(card: &dyn Card, file: &CardFile) -> Result<DynamicImage, Strin
     let bytes = start
         .zip(length)
         .and_then(|(s, l)| x.buf().get(s as usize..s as usize + l as usize))
-        .ok_or("pas de vignette")?;
+        .ok_or(tr("no thumbnail", "pas de vignette"))?;
     let mut img = image::load_from_memory(bytes).map_err(|e| e.to_string())?;
     // La vignette est en 4:3 : on retire les bandes autour d'une photo 3:2.
     if file.width > 0 && file.height > 0 {
@@ -109,9 +113,9 @@ pub fn import(
     folder: &Path,
     progress: &mut dyn FnMut(f32) -> bool,
 ) -> Result<PathBuf, String> {
-    let io = |e: std::io::Error| format!("écriture impossible : {e}");
+    let io = |e: std::io::Error| tf!("can't write the file: {e}", "écriture impossible : {e}");
     // Le nom vient de la carte : on n'en garde que la dernière partie.
-    let name = Path::new(&file.name).file_name().ok_or("nom de fichier invalide")?;
+    let name = Path::new(&file.name).file_name().ok_or(tr("invalid file name", "nom de fichier invalide"))?;
     let stem = Path::new(name).file_stem().unwrap_or(name).to_string_lossy().into_owned();
     let ext = Path::new(name).extension().map(|e| format!(".{}", e.to_string_lossy())).unwrap_or_default();
     let mut target = folder.join(name);
@@ -132,7 +136,7 @@ pub fn import(
         .download(file.id, &work, &name.to_string_lossy(), progress)
         .and_then(|()| match std::fs::metadata(&part).map_err(io)?.len() == file.size {
             true => std::fs::rename(&part, &target).map_err(io),
-            false => Err("copie incomplète".into()),
+            false => Err(tr("incomplete copy", "copie incomplète").into()),
         });
     let _ = std::fs::remove_file(&part);
     let _ = std::fs::remove_dir(&work);

@@ -1,5 +1,6 @@
 //! Le contenu d'un dossier : chaque RAW suivi de ses JPEG, et la corbeille.
 
+
 use crate::raf;
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -46,7 +47,7 @@ pub fn trash(path: &Path) -> Result<(), String> {
 
 #[cfg(not(target_os = "macos"))]
 pub fn trash(_: &Path) -> Result<(), String> {
-    Err("la corbeille n'est disponible que sur Mac".into())
+    Err(crate::lang::tr("the Trash is only available on Mac", "la corbeille n'est disponible que sur Mac").into())
 }
 
 #[cfg(test)]

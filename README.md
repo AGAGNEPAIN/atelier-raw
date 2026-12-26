@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  macOS 12+ · Apple Silicon · Interface in French
+  macOS 12+ · Apple Silicon · English and French
 </p>
 
 ![Atelier RAW with a photo developed by the camera](docs/hero.jpg)
@@ -70,6 +70,7 @@ ready-made preset. Existing files are never overwritten.
 - **Histogram** with a warning for blown highlights and crushed shadows.
 - **Camera card view**: browse the photos on the card and copy them to your Mac.
 - **Undo and redo**, and your edits are still there after you quit.
+- **English or French**: the app starts in English; switch with the **EN / FR** button or `⌘L`.
 - A **keyboard shortcut** for every action (press **H** to see them all).
 
 ## Install
@@ -103,6 +104,7 @@ Tested with a Fujifilm X-T4. Other bodies may work but have not been checked.
 | `⌘U` | Auto adjust |
 | `⌘Z` / `⌘⇧Z` | Undo / redo |
 | `⌘E` | Develop and export |
+| `⌘L` | English / French |
 | `H` | All shortcuts |
 
 ## Build from source
@@ -118,8 +120,8 @@ To publish a version, update `version` in `Cargo.toml`, commit, then push a
 matching tag. GitHub Actions builds the app and creates the release.
 
 ```sh
-git tag v0.2.0
-git push origin main v0.2.0
+git tag v1.2.3
+git push origin main v1.2.3
 ```
 
 ---

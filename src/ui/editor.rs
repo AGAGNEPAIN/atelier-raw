@@ -1,5 +1,7 @@
 //! Créer ou modifier une recette directement, sans passer par une photo.
 
+use crate::lang::tr;
+
 use super::keys::{self, CMD, NONE};
 use super::settings;
 use super::style::{self, icon, primary, MUTED};
@@ -16,12 +18,12 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
     let modal = egui::Modal::new(egui::Id::unique("editor")).show(ctx, |ui| {
         ui.set_width(640.0);
         ui.heading(match editor.origin {
-            Origin::New => "Nouvelle recette".to_string(),
-            Origin::Library(_) => "Modifier ma recette".to_string(),
-            Origin::Slot(n) => format!("Modifier le réglage C{n}"),
+            Origin::New => tr("New recipe", "Nouvelle recette").to_string(),
+            Origin::Library(_) => tr("Edit my recipe", "Modifier ma recette").to_string(),
+            Origin::Slot(n) => tf!("Edit C{n} setting", "Modifier le réglage C{n}"),
         });
         ui.add_space(4.0);
-        let field = ui.add(egui::TextEdit::singleline(&mut editor.recipe.name).hint_text("Nom de la recette").desired_width(f32::INFINITY));
+        let field = ui.add(egui::TextEdit::singleline(&mut editor.recipe.name).hint_text(tr("Recipe name", "Nom de la recette")).desired_width(f32::INFINITY));
         if std::mem::take(&mut editor.focus_name) {
             field.request_focus();
         }
@@ -29,22 +31,22 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         let none = Recipe::default();
         // Ce qui n'est pas précisé : laissé à la photo, ou tel quel sur l'appareil.
         let library = matches!(editor.origin, Origin::Library(_));
-        let unset = if library { settings::AS_SHOT } else { "Inchangé" };
+        let unset = if library { settings::as_shot() } else { tr("Unchanged", "Inchangé") };
         // Dans une petite fenêtre, les réglages défilent ; les boutons restent.
         let height = (ui.ctx().content_rect().height() - 250.0).max(200.0);
         egui::ScrollArea::vertical().max_height(height).show(ui, |ui| {
             ui.columns(2, |columns| {
                 let ui = &mut columns[0];
-                ui.label(style::caption("RENDU"));
+                ui.label(style::caption(tr("LOOK", "RENDU")));
                 settings::rendering(ui, &mut editor.recipe, &none, unset);
                 ui.add_space(8.0);
-                ui.label(style::caption("LUMIÈRE"));
+                ui.label(style::caption(tr("LIGHT", "LUMIÈRE")));
                 settings::tones(ui, &mut editor.recipe, &none, unset);
                 let ui = &mut columns[1];
-                ui.label(style::caption("COULEUR"));
+                ui.label(style::caption(tr("COLOR", "COULEUR")));
                 settings::colors(ui, &mut editor.recipe, &none, unset);
                 ui.add_space(8.0);
-                ui.label(style::caption("DÉTAIL"));
+                ui.label(style::caption(tr("DETAIL", "DÉTAIL")));
                 settings::details(ui, &mut editor.recipe, &none, unset);
             });
         });
@@ -55,7 +57,7 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         ui.separator();
 
         ui.horizontal(|ui| {
-            ui.label("Emplacement sur l'appareil");
+            ui.label(tr("Slot on the camera", "Emplacement sur l'appareil"));
             for slot in 1..=7u16 {
                 let name = app.slots.iter().find(|(n, _)| *n == slot).map_or("", |(_, r)| r.name.as_str());
                 if ui.selectable_label(editor.slot == slot, format!("C{slot}")).on_hover_text(name).clicked() {
@@ -70,9 +72,9 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         }
         let replaced = app.slots.iter().find(|(n, _)| *n == editor.slot).map(|(_, r)| r.name.clone());
         let note = match replaced {
-            Some(name) if ready => format!("Envoyer remplace C{} « {name} » ; l'ancien réglage est sauvegardé sur cet ordinateur.", editor.slot),
-            _ if ready => format!("Envoyer remplace C{} ; l'ancien réglage est sauvegardé sur cet ordinateur.", editor.slot),
-            _ => "Pour envoyer, branchez l'appareil en « USB RAW CONV./BACKUP RESTORE ».".to_string(),
+            Some(name) if ready => tf!("Sending replaces C{} “{name}”; the previous setting is backed up on this computer.", "Envoyer remplace C{} « {name} » ; l'ancien réglage est sauvegardé sur cet ordinateur.", editor.slot),
+            _ if ready => tf!("Sending replaces C{}; the previous setting is backed up on this computer.", "Envoyer remplace C{} ; l'ancien réglage est sauvegardé sur cet ordinateur.", editor.slot),
+            _ => tr("To send, connect the camera in “USB RAW CONV./BACKUP RESTORE” mode.", "Pour envoyer, branchez l'appareil en « USB RAW CONV./BACKUP RESTORE ».").to_string(),
         };
         ui.label(RichText::new(note).color(MUTED).size(11.0));
         ui.add_space(6.0);
@@ -81,22 +83,22 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
         let target = app.save_target(&editor);
         ui.horizontal(|ui| {
             let text = match (&editor.origin, target) {
-                (Origin::Library(_), _) => "Enregistrer (⌘S)",
-                (_, Ok(Some(_))) => "Remplacer dans « Mes recettes » (⌘S)",
-                _ => "Ajouter à « Mes recettes » (⌘S)",
+                (Origin::Library(_), _) => tr("Save (⌘S)", "Enregistrer (⌘S)"),
+                (_, Ok(Some(_))) => tr("Replace in “My recipes” (⌘S)", "Remplacer dans « Mes recettes » (⌘S)"),
+                _ => tr("Add to “My recipes” (⌘S)", "Ajouter à « Mes recettes » (⌘S)"),
             };
             let ok = named && target.is_ok();
             let clicked = ui.add_enabled(ok, primary(format!("{}  {text}", icon::FLOPPY_DISK))).clicked();
             save = clicked || (ok && keys::take(ui.ctx(), CMD, Key::S));
-            let label = format!("{}  Envoyer dans C{} (⌘⏎)", icon::PAPER_PLANE_TILT, editor.slot);
+            let label = tf!("{}  Send to C{} (⌘⏎)", "{}  Envoyer dans C{} (⌘⏎)", icon::PAPER_PLANE_TILT, editor.slot);
             let clicked = ui.add_enabled(named && ready, egui::Button::new(label).min_size(egui::vec2(0.0, 30.0))).clicked();
             send = clicked || (named && ready && keys::take(ui.ctx(), CMD, Key::Enter));
-            cancel = ui.button("Fermer (Échap)").clicked();
+            cancel = ui.button(tr("Close (Esc)", "Fermer (Échap)")).clicked();
         });
         if !named {
-            ui.label(RichText::new("Donnez un nom à la recette.").color(MUTED).size(11.0));
+            ui.label(RichText::new(tr("Give the recipe a name.", "Donnez un nom à la recette.")).color(MUTED).size(11.0));
         } else if target.is_err() {
-            ui.label(RichText::new("Une autre de vos recettes porte déjà ce nom.").color(MUTED).size(11.0));
+            ui.label(RichText::new(tr("Another of your recipes already has this name.", "Une autre de vos recettes porte déjà ce nom.")).color(MUTED).size(11.0));
         }
     });
     let close = cancel || (modal.should_close() && !app.writing_slot);

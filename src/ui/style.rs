@@ -1,6 +1,8 @@
 //! Le style « studio sombre » : gris neutres, un seul accent, une police
 //! système et les quelques éléments communs à tous les écrans.
 
+use crate::lang::tr;
+
 use egui::{pos2, vec2, Color32, CornerRadius, FontData, FontDefinitions, FontFamily, Margin, RichText, Sense, Stroke};
 pub use egui_phosphor::regular as icon;
 
@@ -150,13 +152,13 @@ pub fn slider(
         ui.label(RichText::new(label).color(if value.is_some() { TEXT } else { MUTED }));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let Some(v) = value else {
-                let text = shot.map_or_else(|| "prise de vue".to_string(), &format);
-                ui.label(RichText::new(text).color(MUTED)).on_hover_text("Réglage de la prise de vue");
+                let text = shot.map_or_else(|| tr("as shot", "prise de vue").to_string(), &format);
+                ui.label(RichText::new(text).color(MUTED)).on_hover_text(tr("Setting used when shooting", "Réglage de la prise de vue"));
                 return;
             };
             ui.label(format(v));
             let reset = egui::Button::new(RichText::new(icon::ARROW_U_UP_LEFT).size(12.0).color(MUTED)).frame(false);
-            if ui.add(reset).on_hover_text("Revenir au réglage de prise de vue").clicked() {
+            if ui.add(reset).on_hover_text(tr("Back to the as-shot setting", "Revenir au réglage de prise de vue")).clicked() {
                 change = Change::Reset;
             }
         });

@@ -1,6 +1,8 @@
 //! Lecture d'un fichier photo sans l'appareil : le JPEG intégré au RAF et
 //! les informations de prise de vue.
 
+use crate::lang::tr;
+
 use crate::recipe::Recipe;
 use image::DynamicImage;
 use std::io::{Cursor, Read, Seek, SeekFrom};
@@ -27,12 +29,12 @@ pub fn jpeg_bytes(path: &Path) -> Result<Vec<u8>, String> {
     let mut head = [0u8; 92];
     file.read_exact(&mut head).map_err(err)?;
     if &head[..15] != b"FUJIFILMCCD-RAW" {
-        return Err("ce n'est pas un fichier RAF".into());
+        return Err(tr("not a RAF file", "ce n'est pas un fichier RAF").into());
     }
     let offset = u32::from_be_bytes([head[84], head[85], head[86], head[87]]) as u64;
     let length = u32::from_be_bytes([head[88], head[89], head[90], head[91]]) as u64;
     if length == 0 || length > 64 << 20 {
-        return Err("RAF sans image intégrée".into());
+        return Err(tr("RAF without an embedded image", "RAF sans image intégrée").into());
     }
     file.seek(SeekFrom::Start(offset)).map_err(err)?;
     let mut jpeg = vec![0; length as usize];

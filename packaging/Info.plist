@@ -10,13 +10,13 @@
 	<key>CFBundlePackageType</key><string>APPL</string>
 	<key>CFBundleShortVersionString</key><string>__VERSION__</string>
 	<key>CFBundleVersion</key><string>__VERSION__</string>
-	<key>CFBundleDevelopmentRegion</key><string>fr</string>
+	<key>CFBundleDevelopmentRegion</key><string>en</string>
 	<key>LSMinimumSystemVersion</key><string>12.0</string>
 	<key>LSApplicationCategoryType</key><string>public.app-category.photography</string>
 	<key>NSHighResolutionCapable</key><true/>
-	<key>NSDesktopFolderUsageDescription</key><string>Pour ouvrir et enregistrer vos photos.</string>
-	<key>NSDocumentsFolderUsageDescription</key><string>Pour ouvrir et enregistrer vos photos.</string>
-	<key>NSDownloadsFolderUsageDescription</key><string>Pour ouvrir et enregistrer vos photos.</string>
-	<key>NSRemovableVolumesUsageDescription</key><string>Pour ouvrir les photos d'un disque ou d'une carte.</string>
+	<key>NSDesktopFolderUsageDescription</key><string>To open and save your photos.</string>
+	<key>NSDocumentsFolderUsageDescription</key><string>To open and save your photos.</string>
+	<key>NSDownloadsFolderUsageDescription</key><string>To open and save your photos.</string>
+	<key>NSRemovableVolumesUsageDescription</key><string>To open photos from a disk or a card.</string>
 </dict>
 </plist>

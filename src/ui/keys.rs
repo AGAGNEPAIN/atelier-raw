@@ -1,6 +1,7 @@
 //! Les raccourcis clavier : un pour chaque action, et la fenêtre qui les liste.
 
 use super::style::{self, MUTED};
+use crate::lang::tr;
 use crate::app::{App, Origin};
 use egui::{Event, Key, Modifiers};
 
@@ -38,86 +39,90 @@ pub fn digit(ctx: &egui::Context, modifiers: Modifiers) -> Option<usize> {
     (0..10).find(|&n| take(ctx, modifiers, DIGITS[n]))
 }
 
-const HELP: &[(&str, &[(&str, &str)])] = &[
-    ("Général", &[
-        ("⌘1  ⌘2", "Ordinateur · Appareil photo"),
-        ("⌘O", "Ouvrir un dossier"),
-        ("⌘E", "Développer (1 2 3 : format, ⏎ : dossier)"),
-        ("F", "Masquer les panneaux"),
-        ("H  ?", "Cette aide"),
-        ("Échap", "Fermer, arrêter, effacer le message"),
-    ]),
-    ("Photo", &[
-        ("←  →", "Photo précédente, suivante (⇧ : étendre)"),
-        ("C", "Recadrer"),
-        ("G  D", "Pivoter à gauche, à droite"),
-        ("Z", "Zoom 100 %"),
-        ("⇧Z", "Réinitialiser le zoom"),
-        ("+  −", "Zoomer, dézoomer"),
-        ("S", "Côte à côte"),
-        ("A (maintenu)", "Voir l'image d'avant"),
-        ("⌘Z  ⌘⇧Z", "Annuler, rétablir"),
-        ("⌘U", "Réglage auto de la sélection"),
-        ("J", "Alerte zones brûlées et bouchées"),
-    ]),
-    ("Sélection et fichiers", &[
-        ("⌘A  ⌘D", "Tout sélectionner, désélectionner"),
-        ("⌘R", "Annuler les modifications"),
-        ("⌘⇧S", "Copier les réglages sur la sélection"),
-        ("⌫", "Mettre à la corbeille (⏎ pour confirmer)"),
-    ]),
-    ("Recettes et réglages", &[
-        ("1 … 7", "Appliquer C1 à C7"),
-        ("0", "Comme à la prise de vue"),
-        ("⇧1 … ⇧9", "Appliquer « Mes recettes »"),
-        ("⌥1 … ⌥7", "Copier C1 à C7 dans « Mes recettes »"),
-        ("⌘S", "Enregistrer la recette"),
-        ("⌘⇧⌫", "Supprimer ma recette appliquée"),
-        ("⌘N", "Nouvelle recette"),
-        ("E", "Modifier la recette appliquée"),
-        ("⌥⌘1 … 7", "Modifier C1 à C7"),
-        ("⌘S  ⌘⏎", "Dans l'éditeur : enregistrer, envoyer"),
-        ("⌘⇧L", "Relire les recettes de l'appareil"),
-        ("⌘⇧R", "Renommer ma recette appliquée"),
-        ("⌥↑  ⌥↓", "La monter, la descendre"),
-        ("⌘⇧K", "Envoyer une recette dans C1 à C7"),
-        ("⌘⇧E  ⌘⇧I", "Exporter, importer mes recettes"),
-        ("⌘3 … ⌘6", "Ouvrir ou replier Rendu, Lumière, Couleur, Détail"),
-    ]),
-    ("Recadrage", &[
-        ("⏎  Échap", "Valider, annuler"),
-        ("0  O", "Libre, format d'origine"),
-        ("1 … 7", "3:2, 4:3, 1:1, 5:4, 7:5, 16:9, 65:24"),
-        ("V", "Vertical"),
-        ("←  →", "Redresser (⇧ : finement)"),
-        ("G  D", "Quart de tour"),
-        ("⌘R", "Réinitialiser"),
-    ]),
-    ("Appareil photo", &[
-        ("←  →  ↑  ↓", "Parcourir (⇧ : étendre)"),
-        ("R", "RAW uniquement"),
-        ("⌘A  ⌘D", "Tout sélectionner, désélectionner"),
-        ("⌘I  ⏎", "Copier sur l'ordinateur"),
-    ]),
-];
+/// Les raccourcis, par groupe : touches et action.
+fn lines() -> [(&'static str, Vec<(&'static str, &'static str)>); 6] {
+    [
+        (tr("General", "Général"), vec![
+            ("⌘1  ⌘2", tr("Computer · Camera", "Ordinateur · Appareil photo")),
+            ("⌘O", tr("Open a folder", "Ouvrir un dossier")),
+            ("⌘E", tr("Develop (1 2 3: preset, ⏎: folder)", "Développer (1 2 3 : format, ⏎ : dossier)")),
+            ("F", tr("Hide panels", "Masquer les panneaux")),
+            ("⌘L", tr("English · French", "Anglais · Français")),
+            ("H  ?", tr("This help", "Cette aide")),
+            (tr("Esc", "Échap"), tr("Close, stop, dismiss the message", "Fermer, arrêter, effacer le message")),
+        ]),
+        ("Photo", vec![
+            ("←  →", tr("Previous, next photo (⇧: extend)", "Photo précédente, suivante (⇧ : étendre)")),
+            ("C", tr("Crop", "Recadrer")),
+            ("G  D", tr("Rotate left, right", "Pivoter à gauche, à droite")),
+            ("Z", tr("Zoom 100%", "Zoom 100 %")),
+            ("⇧Z", tr("Reset zoom", "Réinitialiser le zoom")),
+            ("+  −", tr("Zoom in, out", "Zoomer, dézoomer")),
+            ("S", tr("Side by side", "Côte à côte")),
+            (tr("A (hold)", "A (maintenu)"), tr("See the previous picture", "Voir l'image d'avant")),
+            ("⌘Z  ⌘⇧Z", tr("Undo, redo", "Annuler, rétablir")),
+            ("⌘U", tr("Auto adjust the selection", "Réglage auto de la sélection")),
+            ("J", tr("Clipping warning", "Alerte zones brûlées et bouchées")),
+        ]),
+        (tr("Selection and files", "Sélection et fichiers"), vec![
+            ("⌘A  ⌘D", tr("Select all, deselect", "Tout sélectionner, désélectionner")),
+            ("⌘R", tr("Remove edits", "Annuler les modifications")),
+            ("⌘⇧S", tr("Copy settings to the selection", "Copier les réglages sur la sélection")),
+            ("⌫", tr("Move to Trash (⏎ to confirm)", "Mettre à la corbeille (⏎ pour confirmer)")),
+        ]),
+        (tr("Recipes and settings", "Recettes et réglages"), vec![
+            ("1 … 7", tr("Apply C1 to C7", "Appliquer C1 à C7")),
+            ("0", tr("As shot", "Comme à la prise de vue")),
+            ("⇧1 … ⇧9", tr("Apply one of “My recipes”", "Appliquer « Mes recettes »")),
+            ("⌥1 … ⌥7", tr("Copy C1 to C7 to “My recipes”", "Copier C1 à C7 dans « Mes recettes »")),
+            ("⌘S", tr("Save the recipe", "Enregistrer la recette")),
+            ("⌘⇧⌫", tr("Delete the applied recipe", "Supprimer ma recette appliquée")),
+            ("⌘N", tr("New recipe", "Nouvelle recette")),
+            ("E", tr("Edit the applied recipe", "Modifier la recette appliquée")),
+            ("⌥⌘1 … 7", tr("Edit C1 to C7", "Modifier C1 à C7")),
+            ("⌘S  ⌘⏎", tr("In the editor: save, send", "Dans l'éditeur : enregistrer, envoyer")),
+            ("⌘⇧L", tr("Read the camera recipes again", "Relire les recettes de l'appareil")),
+            ("⌘⇧R", tr("Rename the applied recipe", "Renommer ma recette appliquée")),
+            ("⌥↑  ⌥↓", tr("Move it up, down", "La monter, la descendre")),
+            ("⌘⇧K", tr("Send a recipe to C1 to C7", "Envoyer une recette dans C1 à C7")),
+            ("⌘⇧E  ⌘⇧I", tr("Export, import my recipes", "Exporter, importer mes recettes")),
+            ("⌘3 … ⌘6", tr("Fold Look, Light, Color, Detail", "Replier Rendu, Lumière, Couleur, Détail")),
+        ]),
+        (tr("Crop", "Recadrage"), vec![
+            (tr("⏎  Esc", "⏎  Échap"), tr("Apply, cancel", "Valider, annuler")),
+            ("0  O", tr("Free, original ratio", "Libre, format d'origine")),
+            ("1 … 7", "3:2, 4:3, 1:1, 5:4, 7:5, 16:9, 65:24"),
+            ("V", "Vertical"),
+            ("←  →", tr("Straighten (⇧: fine)", "Redresser (⇧ : finement)")),
+            ("G  D", tr("Quarter turn", "Quart de tour")),
+            ("⌘R", tr("Reset", "Réinitialiser")),
+        ]),
+        (tr("Camera", "Appareil photo"), vec![
+            ("←  →  ↑  ↓", tr("Browse (⇧: extend)", "Parcourir (⇧ : étendre)")),
+            ("R", tr("RAW only", "RAW uniquement")),
+            ("⌘A  ⌘D", tr("Select all, deselect", "Tout sélectionner, désélectionner")),
+            ("⌘I  ⏎", tr("Copy to computer", "Copier sur l'ordinateur")),
+        ]),
+    ]
+}
 
 pub fn help(app: &mut App, ctx: &egui::Context) {
     if !app.help {
         return;
     }
     let modal = egui::Modal::new(egui::Id::unique("help")).show(ctx, |ui| {
-        ui.set_width(720.0);
-        ui.heading("Raccourcis clavier");
+        ui.set_width(960.0);
+        ui.heading(tr("Keyboard shortcuts", "Raccourcis clavier"));
         ui.add_space(6.0);
-        ui.columns(2, |columns| {
-            for (n, (title, lines)) in HELP.iter().enumerate() {
-                // Trois groupes à gauche, trois à droite.
-                let ui = &mut columns[if n < 3 { 0 } else { 1 }];
+        ui.columns(3, |columns| {
+            for (n, (title, lines)) in lines().into_iter().enumerate() {
+                // Général et Photo, puis les recettes, puis le reste.
+                let ui = &mut columns[[0, 0, 2, 1, 2, 2][n]];
                 ui.label(style::caption(&title.to_uppercase()));
-                egui::Grid::new(*title).num_columns(2).min_col_width(96.0).spacing([10.0, 3.0]).show(ui, |ui| {
-                    for (keys, what) in *lines {
-                        ui.label(style::strong(*keys));
-                        ui.label(egui::RichText::new(*what).color(MUTED));
+                egui::Grid::new(title).num_columns(2).min_col_width(72.0).spacing([10.0, 3.0]).show(ui, |ui| {
+                    for (keys, what) in lines {
+                        ui.label(style::strong(keys));
+                        ui.label(egui::RichText::new(what).color(MUTED));
                         ui.end_row();
                     }
                 });
@@ -146,6 +151,9 @@ pub fn shortcuts(app: &mut App, ctx: &egui::Context) {
         Some(2) => app.set_view(true),
         Some(n @ 3..=6) => app.toggle_section = Some(n - 3),
         _ => {}
+    }
+    if take(ctx, CMD, Key::L) {
+        app.toggle_language();
     }
     if take(ctx, CMD, Key::O) {
         app.choose_folder();

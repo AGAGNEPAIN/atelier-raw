@@ -24,7 +24,7 @@ pub trait Transport {
         if r.code == PTP_OK {
             Ok(r.data)
         } else {
-            Err(format!("l'appareil a refusé la commande 0x{op:04X} (réponse 0x{:04X})", r.code))
+            Err(tf!("the camera refused command 0x{op:04X} (response 0x{:04X})", "l'appareil a refusé la commande 0x{op:04X} (réponse 0x{:04X})", r.code))
         }
     }
 }

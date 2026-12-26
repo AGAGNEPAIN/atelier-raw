@@ -2,6 +2,8 @@
 //! Les objets Apple vivent sur le fil principal ;
 //! les autres fils y déposent leurs commandes et attendent la réponse.
 
+use crate::lang::tr;
+
 use super::card::{self, Card, CardFile};
 use super::{Reply, Transport};
 use block2::RcBlock;
@@ -62,7 +64,7 @@ define_class!(
             if unsafe { device.usbVendorID() } != FUJI_VENDOR {
                 return;
             }
-            let name = unsafe { device.name() }.map(|n| n.to_string()).unwrap_or_else(|| "Appareil Fujifilm".into());
+            let name = unsafe { device.name() }.map(|n| n.to_string()).unwrap_or_else(|| tr("Fujifilm camera", "Appareil Fujifilm").into());
             let Ok(camera) = device.retain_self().downcast::<ICCameraDevice>() else { return };
             unsafe {
                 camera.setDelegate(Some(ProtocolObject::from_ref(self)));
@@ -271,7 +273,7 @@ impl Transport for IccTransport {
             DEVICE.with(|d| {
                 let device = d.borrow();
                 let Some(device) = device.as_ref() else {
-                    let _ = tx.send(Err("aucun appareil connecté".into()));
+                    let _ = tx.send(Err(tr("no camera connected", "aucun appareil connecté").into()));
                     return;
                 };
                 let command = NSData::with_bytes(&cmd);
@@ -297,7 +299,7 @@ impl Transport for IccTransport {
 
         let (a, b) = rx
             .recv_timeout(Duration::from_secs(120))
-            .map_err(|_| "l'appareil ne répond pas".to_string())??;
+            .map_err(|_| tr("the camera is not responding", "l'appareil ne répond pas").to_string())??;
         // L'ordre (données, réponse) n'est pas le même selon la version de macOS :
         // la réponse est le conteneur de type 3.
         let is_response = |v: &[u8]| {
@@ -308,7 +310,7 @@ impl Transport for IccTransport {
         };
         let (data, response) = if is_response(&b) { (a, b) } else { (b, a) };
         if !is_response(&response) {
-            return Err("réponse illisible de l'appareil".into());
+            return Err(tr("unreadable answer from the camera", "réponse illisible de l'appareil").into());
         }
         Ok(Reply { data, code: u16::from_le_bytes([response[6], response[7]]) })
     }
@@ -325,7 +327,7 @@ impl Card for IccCard {
             FILES.with(|f| {
                 let files = f.borrow();
                 let Some((_, file)) = files.iter().find(|(i, _)| *i == id) else {
-                    let _ = tx.send(Err("la photo n'est plus accessible sur l'appareil".into()));
+                    let _ = tx.send(Err(tr("the photo is no longer available on the camera", "la photo n'est plus accessible sur l'appareil").into()));
                     return;
                 };
                 let done = tx.clone();
@@ -334,14 +336,14 @@ impl Card for IccCard {
                     let result = match unsafe { (data.as_ref(), error.as_ref()) } {
                         (_, Some(e)) => Err(e.localizedDescription().to_string()),
                         (Some(d), None) => Ok(d.to_vec()),
-                        (None, None) => Err("rien à lire sur la carte".into()),
+                        (None, None) => Err(tr("nothing to read on the card", "rien à lire sur la carte").into()),
                     };
                     let _ = done.send(result);
                 });
                 unsafe { file.requestReadDataAtOffset_length_completion(offset as _, length as _, &block) };
             });
         });
-        rx.recv_timeout(Duration::from_secs(60)).map_err(|_| "l'appareil ne répond pas".to_string())?
+        rx.recv_timeout(Duration::from_secs(60)).map_err(|_| tr("the camera is not responding", "l'appareil ne répond pas").to_string())?
     }
 
     // Le téléchargement de macOS (celui de « Transfert d'images ») : bien plus
@@ -354,7 +356,7 @@ impl Card for IccCard {
             FILES.with(|f| {
                 let files = f.borrow();
                 let Some((_, file)) = files.iter().find(|(i, _)| *i == id) else {
-                    let _ = tx.send(Err("la photo n'est plus accessible sur l'appareil".into()));
+                    let _ = tx.send(Err(tr("the photo is no longer available on the camera", "la photo n'est plus accessible sur l'appareil").into()));
                     return;
                 };
                 let url = NSURL::fileURLWithPath_isDirectory(&NSString::from_str(&folder), true);
@@ -382,7 +384,7 @@ impl Card for IccCard {
         loop {
             match rx.recv_timeout(Duration::from_millis(200)) {
                 Ok(result) => return result,
-                Err(mpsc::RecvTimeoutError::Disconnected) => return Err(card::STALLED.into()),
+                Err(mpsc::RecvTimeoutError::Disconnected) => return Err(card::stalled().into()),
                 Err(mpsc::RecvTimeoutError::Timeout) => {}
             }
             let fraction = started.as_ref().map_or(0.0, |p| p.0.fractionCompleted());
@@ -394,7 +396,7 @@ impl Card for IccCard {
                 if let Some(p) = &started {
                     p.0.cancel();
                 }
-                return Err(if go_on { card::STALLED.into() } else { "arrêté".into() });
+                return Err(if go_on { card::stalled().into() } else { tr("stopped", "arrêté").into() });
             }
         }
     }

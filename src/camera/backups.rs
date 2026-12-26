@@ -9,7 +9,7 @@ fn folder() -> PathBuf {
 
 pub fn save(backup: &SlotBackup) -> Result<(), String> {
     let seconds = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_millis());
-    let fail = |e: String| format!("sauvegarde de l'ancien réglage impossible : {e}");
+    let fail = |e: String| tf!("can't back up the previous setting: {e}", "sauvegarde de l'ancien réglage impossible : {e}");
     std::fs::create_dir_all(folder()).map_err(|e| fail(e.to_string()))?;
     let json = serde_json::to_string(backup).map_err(|e| fail(e.to_string()))?;
     std::fs::write(folder().join(format!("C{}-{seconds:015}.json", backup.slot)), json).map_err(|e| fail(e.to_string()))

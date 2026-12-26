@@ -1,6 +1,8 @@
 //! Les réglages de la prise de vue, lus dans le fichier sans l'appareil : la
 //! « MakerNote » Fujifilm de l'Exif, traduite dans les codes d'une recette.
 
+use crate::lang::tr;
+
 use crate::recipe::{is_monochrome, Recipe, WB_KELVIN_CODE};
 use std::collections::HashMap;
 
@@ -112,23 +114,23 @@ pub fn settings(note: &[u8]) -> Recipe {
 /// des deux n'indique pas n'est pas comparé.
 pub fn differences(shot: &Recipe, recipe: &Recipe) -> Vec<&'static str> {
     let pairs = [
-        ("simulation", shot.film, recipe.film),
-        ("plage dynamique", shot.dr, recipe.dr),
-        ("grain", shot.grain, recipe.grain),
-        ("couleur chrome", shot.chrome, recipe.chrome),
-        ("chrome bleu", shot.chrome_blue, recipe.chrome_blue),
-        ("balance", shot.wb, recipe.wb),
-        ("décalage rouge", shot.wb_r, recipe.wb_r),
-        ("décalage bleu", shot.wb_b, recipe.wb_b),
-        ("température", shot.wb_kelvin, recipe.wb_kelvin),
-        ("hautes lumières", shot.highlight, recipe.highlight),
-        ("ombres", shot.shadow, recipe.shadow),
-        ("couleur", shot.color, recipe.color),
-        ("netteté", shot.sharpness, recipe.sharpness),
-        ("clarté", shot.clarity, recipe.clarity),
-        ("chaud / froid", shot.mono_wc, recipe.mono_wc),
-        ("magenta / vert", shot.mono_mg, recipe.mono_mg),
-        ("réduction du bruit", shot.nr, recipe.nr),
+        (tr("simulation", "simulation"), shot.film, recipe.film),
+        (tr("dynamic range", "plage dynamique"), shot.dr, recipe.dr),
+        (tr("grain", "grain"), shot.grain, recipe.grain),
+        (tr("color chrome", "couleur chrome"), shot.chrome, recipe.chrome),
+        (tr("chrome blue", "chrome bleu"), shot.chrome_blue, recipe.chrome_blue),
+        (tr("white balance", "balance"), shot.wb, recipe.wb),
+        (tr("red shift", "décalage rouge"), shot.wb_r, recipe.wb_r),
+        (tr("blue shift", "décalage bleu"), shot.wb_b, recipe.wb_b),
+        (tr("temperature", "température"), shot.wb_kelvin, recipe.wb_kelvin),
+        (tr("highlights", "hautes lumières"), shot.highlight, recipe.highlight),
+        (tr("shadows", "ombres"), shot.shadow, recipe.shadow),
+        (tr("color", "couleur"), shot.color, recipe.color),
+        (tr("sharpness", "netteté"), shot.sharpness, recipe.sharpness),
+        (tr("clarity", "clarté"), shot.clarity, recipe.clarity),
+        (tr("warm / cool", "chaud / froid"), shot.mono_wc, recipe.mono_wc),
+        (tr("magenta / green", "magenta / vert"), shot.mono_mg, recipe.mono_mg),
+        (tr("noise reduction", "réduction du bruit"), shot.nr, recipe.nr),
     ];
     pairs.into_iter().filter(|(_, a, b)| a.is_some() && b.is_some() && a != b).map(|(name, ..)| name).collect()
 }
@@ -192,7 +194,7 @@ mod tests {
         let other = Recipe { film: Some(1), ..shot.clone() };
         let near = Recipe { shadow: Some(20), ..shot.clone() };
         let found = closest(&shot, [&other, &near].into_iter());
-        assert_eq!(found, Some((1, vec!["ombres"])));
+        assert_eq!(found, Some((1, vec!["shadows"])));
         assert_eq!(settings(b"autre chose"), Recipe::default());
     }
 }

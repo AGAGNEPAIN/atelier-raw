@@ -1,5 +1,7 @@
 //! État de l'application et échanges avec les fils de travail.
 
+use crate::lang::tr;
+
 use crate::analysis;
 use crate::camera::worker::{self, Event, Job, Request};
 use crate::edit::{Edit, Frame};
@@ -71,11 +73,13 @@ pub struct Editor {
 #[serde(default)]
 pub struct Display {
     pub clipping: bool,
+    /// L'interface est en anglais sinon.
+    pub french: bool,
 }
 
 impl Default for Display {
     fn default() -> Self {
-        Display { clipping: true }
+        Display { clipping: true, french: false }
     }
 }
 
@@ -354,7 +358,7 @@ impl App {
             struct NoCamera;
             impl crate::camera::Transport for NoCamera {
                 fn command(&self, _: u16, _: &[u32], _: Option<&[u8]>) -> Result<crate::camera::Reply, String> {
-                    Err("la connexion à l'appareil n'est disponible que sur Mac".into())
+                    Err(tr("connecting to the camera is only available on Mac", "la connexion à l'appareil n'est disponible que sur Mac").into())
                 }
             }
             let ctx = cc.egui_ctx.clone();
@@ -445,6 +449,7 @@ impl App {
             started: Instant::now(),
             options,
         };
+        crate::lang::set_french(app.display.french);
         #[cfg(target_os = "macos")]
         app.shelf.start(&cc.egui_ctx, crate::camera::icc::IccCard);
         let start = app.options.folder.clone().or_else(|| {
@@ -462,6 +467,15 @@ impl App {
         app
     }
 
+    pub fn toggle_language(&mut self) {
+        self.display.french = !self.display.french;
+        crate::lang::set_french(self.display.french);
+        // Les messages déjà composés restent dans l'ancienne langue.
+        self.message = None;
+        self.shelf.problem = None;
+        self.save_display();
+    }
+
     pub fn open_folder(&mut self, folder: PathBuf) {
         let mut files: Vec<PathBuf> = match std::fs::read_dir(&folder) {
             Ok(entries) => entries
@@ -470,7 +484,7 @@ impl App {
                 .filter(|p| !p.file_name().is_some_and(|n| n.to_string_lossy().starts_with('.')))
                 .collect(),
             Err(e) => {
-                self.message = Some((format!("Dossier illisible : {e}"), true));
+                self.message = Some((tf!("Can't read the folder: {e}", "Dossier illisible : {e}"), true));
                 return;
             }
         };
@@ -505,7 +519,7 @@ impl App {
         self.failed_preview.clear();
         self.reset_zoom();
         let s = if n > 1 { "s" } else { "" };
-        self.message = Some((format!("Modifications annulées sur {n} photo{s}"), false));
+        self.message = Some((tf!("Edits removed from {n} photo{s}", "Modifications annulées sur {n} photo{s}"), false));
     }
 
     pub fn is_modified(&self, path: &Path) -> bool {
@@ -549,8 +563,8 @@ impl App {
         }
         let s = if gone > 1 { "s" } else { "" };
         self.message = Some(match failed {
-            Some(e) => (format!("Suppression impossible : {e}"), true),
-            None => (format!("{gone} fichier{s} mis à la corbeille"), false),
+            Some(e) => (tf!("Can't delete: {e}", "Suppression impossible : {e}"), true),
+            None => (tf!("{gone} file{s} moved to the Trash", "{gone} fichier{s} mis à la corbeille"), false),
         });
     }
 
@@ -608,9 +622,9 @@ impl App {
         }
         if !targets.is_empty() {
             let what = if r.is_empty() {
-                "Réglages de prise de vue rétablis sur".to_string()
+                tr("As-shot settings restored on", "Réglages de prise de vue rétablis sur").to_string()
             } else {
-                format!("Recette « {} » appliquée à", r.name)
+                tf!("Recipe “{}” applied to", "Recette « {} » appliquée à", r.name)
             };
             let n = targets.len();
             self.message = Some((format!("{what} {n} photo{}", if n > 1 { "s" } else { "" }), false));
@@ -636,7 +650,7 @@ impl App {
 
     pub fn persist_library(&mut self) {
         if let Err(e) = recipe::save_library(&self.library) {
-            self.message = Some((format!("Recettes non enregistrées : {e}"), true));
+            self.message = Some((tf!("Recipes not saved: {e}", "Recettes non enregistrées : {e}"), true));
         }
     }
 
@@ -646,7 +660,7 @@ impl App {
         let (i, differences) = crate::shot::closest(shot, all)?;
         let (name, source) = match self.slots.get(i) {
             Some((slot, r)) => (r.name.clone(), format!("C{slot}")),
-            None => (self.library.get(i - self.slots.len())?.name.clone(), "Mes recettes".into()),
+            None => (self.library.get(i - self.slots.len())?.name.clone(), tr("My recipes", "Mes recettes").into()),
         };
         Some(ShotRecipe { name, source, differences })
     }
@@ -685,7 +699,7 @@ impl App {
             let r = r.clone();
             self.apply_recipe(&r);
         } else {
-            self.message = Some((format!("Pas de recette C{n} : branchez l'appareil pour les lire"), false));
+            self.message = Some((tf!("No C{n} recipe: connect the camera to read them", "Pas de recette C{n} : branchez l'appareil pour les lire"), false));
         }
     }
 
@@ -699,7 +713,7 @@ impl App {
     pub fn keep_slot(&mut self, n: usize) {
         if let Some((_, r)) = self.slots.iter().find(|(slot, _)| *slot as usize == n) {
             let r = r.clone();
-            self.message = Some((format!("« {} » copiée dans « Mes recettes »", r.name), false));
+            self.message = Some((tf!("“{}” copied to “My recipes”", "« {} » copiée dans « Mes recettes »", r.name), false));
             self.store_recipe(r);
         }
     }
@@ -709,7 +723,7 @@ impl App {
         let current = self.settings(&path);
         if let Some(i) = self.library.iter().position(|r| r.same_look(&current)) {
             let r = self.library.remove(i);
-            self.message = Some((format!("Recette « {} » supprimée", r.name), false));
+            self.message = Some((tf!("Recipe “{}” deleted", "Recette « {} » supprimée", r.name), false));
             self.persist_library();
         }
     }
@@ -722,14 +736,14 @@ impl App {
             self.photos.entry(p.clone()).or_default().settings = settings.clone();
         }
         let n = targets.len();
-        self.message = Some((format!("Réglages copiés sur {n} photo{}", if n > 1 { "s" } else { "" }), false));
+        self.message = Some((tf!("Settings copied to {n} photo{}", "Réglages copiés sur {n} photo{}", if n > 1 { "s" } else { "" }), false));
     }
 
     /// Enregistre si un nom est saisi, sinon va le demander.
     pub fn save_or_name_recipe(&mut self) {
         let Some(path) = self.current_path() else { return };
         if self.settings(&path).is_empty() {
-            self.message = Some(("Changez d'abord un réglage : la recette serait vide".into(), false));
+            self.message = Some((tr("Change a setting first: the recipe would be empty", "Changez d'abord un réglage : la recette serait vide").into(), false));
         } else if self.new_name.trim().is_empty() {
             self.focus = false;
             self.name_recipe = true;
@@ -761,7 +775,7 @@ impl App {
             return;
         }
         if !self.camera.ready && Self::needs_camera(&targets) {
-            self.message = Some(("Branchez l'appareil en mode conversion RAW pour développer".into(), true));
+            self.message = Some((tr("Connect the camera in RAW conversion mode to develop", "Branchez l'appareil en mode conversion RAW pour développer").into(), true));
             return;
         }
         self.export_dialog = true;
@@ -775,7 +789,7 @@ impl App {
         }
         let default = self.folder.clone().unwrap_or_default();
         let Some(folder) = rfd::FileDialog::new()
-            .set_title("Dossier où enregistrer les images")
+            .set_title(tr("Where to save the pictures", "Dossier où enregistrer les images"))
             .set_directory(default)
             .pick_folder()
         else {
@@ -805,7 +819,7 @@ impl App {
             return;
         }
         if !self.camera.ready {
-            self.message = Some(("Branchez l'appareil en mode conversion RAW pour le réglage auto".into(), true));
+            self.message = Some((tr("Connect the camera in RAW conversion mode for auto adjust", "Branchez l'appareil en mode conversion RAW pour le réglage auto").into(), true));
             return;
         }
         let jobs: Vec<Job> = targets
@@ -898,7 +912,7 @@ impl App {
                     recipe::save_slots(&slots);
                     self.slots = slots;
                 }
-                Event::Slots(Err(e)) => self.message = Some((format!("Recettes de l'appareil : {e}"), true)),
+                Event::Slots(Err(e)) => self.message = Some((tf!("Camera recipes: {e}", "Recettes de l'appareil : {e}"), true)),
                 // Le rendu est étiqueté avec la recette demandée, pas avec les
                 // réglages actuels : ils ont pu changer pendant le développement.
                 Event::Preview { source, recipe: settings, result } => {
@@ -933,17 +947,17 @@ impl App {
                         }
                     }
                     let s = if n > 1 { "s" } else { "" };
-                    let mut text = format!("Auto : {n} photo{s} corrigée{s}");
+                    let mut text = tf!("Auto: {n} photo{s} corrected", "Auto : {n} photo{s} corrigée{s}");
                     if unchanged > 0 {
-                        text += &format!(", {unchanged} laissée(s) telle(s) quelle(s)");
+                        text += &tf!(", {unchanged} left unchanged", ", {unchanged} laissée(s) telle(s) quelle(s)");
                     }
                     if cancelled {
-                        text += ", arrêt demandé";
+                        text += tr(", stopped on request", ", arrêt demandé");
                     }
                     if let Some(first) = failed.first() {
-                        text += &format!(", {} en erreur — {first}", failed.len());
+                        text += &tf!(", {} failed — {first}", ", {} en erreur — {first}", failed.len());
                     } else if n > 0 {
-                        text += " (⌘Z pour annuler)";
+                        text += tr(" (⌘Z to undo)", " (⌘Z pour annuler)");
                     }
                     self.message = Some((text, !failed.is_empty()));
                 }
@@ -955,18 +969,18 @@ impl App {
                     }
                     self.message = Some(match result {
                         Ok(text) => (text, false),
-                        Err(e) => (format!("Appareil : {e}"), true),
+                        Err(e) => (tf!("Camera: {e}", "Appareil : {e}"), true),
                     });
                 }
                 Event::Progress { done, total, current } => self.progress = Some((done, total, current)),
                 Event::ExportDone { written, failed, cancelled } => {
                     self.progress = None;
-                    let mut text = format!("{} image(s) enregistrée(s)", written.len());
+                    let mut text = tf!("{} picture(s) saved", "{} image(s) enregistrée(s)", written.len());
                     if cancelled {
-                        text += ", arrêt demandé";
+                        text += tr(", stopped on request", ", arrêt demandé");
                     }
                     if let Some(first) = failed.first() {
-                        text += &format!(", {} en erreur — {first}", failed.len());
+                        text += &tf!(", {} failed — {first}", ", {} en erreur — {first}", failed.len());
                     }
                     self.message = Some((text, !failed.is_empty()));
                 }
@@ -976,7 +990,7 @@ impl App {
 
     fn preview_failed(&mut self, source: PathBuf, settings: Recipe, error: String) {
         self.failed_preview.push((source, settings));
-        self.message = Some((format!("Aperçu : {error}"), true));
+        self.message = Some((tf!("Preview: {error}", "Aperçu : {error}"), true));
     }
 
     /// Un aperçu déjà développé est en train d'être réaffiché.
@@ -1075,7 +1089,7 @@ impl App {
             self.thumbing.retain(|(p, s)| *p != path || *s != settings);
             match result {
                 Ok(decoded) => {
-                    let thumb = picture(ctx, &format!("{} (recette)", path.to_string_lossy()), decoded);
+                    let thumb = picture(ctx, &tf!("{} (recipe)", "{} (recette)", path.to_string_lossy()), decoded);
                     self.developed_thumbs.insert(path, (settings, thumb));
                 }
                 // Image illisible : ne pas la reprendre en boucle.
@@ -1152,7 +1166,7 @@ impl App {
         // Enregistré à chaque changement : rien à faire en quittant.
         if now != self.saved && self.options.screenshot.is_none() {
             if let Err(e) = saved::save(&edits_file(), &now, &mut self.sizes) {
-                self.message = Some((format!("Retouches non enregistrées : {e}"), true));
+                self.message = Some((tf!("Edits not saved: {e}", "Retouches non enregistrées : {e}"), true));
             }
             self.saved = now;
         }
@@ -1170,7 +1184,7 @@ impl App {
         self.crop = None;
         self.remember();
         let state = if redo { self.history.redo() } else { self.history.undo() };
-        let what = if redo { "rétablir" } else { "annuler" };
+        let what = if redo { tr("redo", "rétablir") } else { tr("undo", "annuler") };
         self.message = Some(match state {
             Some(photos) => {
                 // Montrer une photo concernée si celle affichée ne change pas.
@@ -1183,9 +1197,9 @@ impl App {
                     self.show(first);
                     self.selection = [first].into();
                 }
-                (if redo { "Modification rétablie".into() } else { "Modification annulée".into() }, false)
+                (if redo { tr("Change redone", "Modification rétablie").into() } else { tr("Change undone", "Modification annulée").into() }, false)
             }
-            None => (format!("Rien à {what}"), false),
+            None => (tf!("Nothing to {what}", "Rien à {what}"), false),
         });
     }
 
@@ -1227,7 +1241,7 @@ impl App {
     pub fn delete_recipe(&mut self, i: usize) {
         if i < self.library.len() {
             let r = self.library.remove(i);
-            self.message = Some((format!("Recette « {} » supprimée", r.name), false));
+            self.message = Some((tf!("Recipe “{}” deleted", "Recette « {} » supprimée", r.name), false));
             self.persist_library();
         }
     }
@@ -1239,41 +1253,41 @@ impl App {
             None => self.library.clone(),
         };
         let Some(first) = list.first() else {
-            self.message = Some(("« Mes recettes » est vide".into(), false));
+            self.message = Some((tr("“My recipes” is empty", "« Mes recettes » est vide").into(), false));
             return;
         };
         let name = match only {
             Some(_) => format!("{}.json", first.name.replace(['/', ':'], "-")),
-            None => "Mes recettes.json".into(),
+            None => tr("My recipes.json", "Mes recettes.json").into(),
         };
-        let Some(path) = rfd::FileDialog::new().set_title("Enregistrer les recettes").set_file_name(name).add_filter("Recettes", &["json"]).save_file() else {
+        let Some(path) = rfd::FileDialog::new().set_title(tr("Save recipes", "Enregistrer les recettes")).set_file_name(name).add_filter(tr("Recipes", "Recettes"), &["json"]).save_file() else {
             return;
         };
         let written = serde_json::to_string_pretty(&list).map_err(|e| e.to_string()).and_then(|s| std::fs::write(&path, s).map_err(|e| e.to_string()));
         self.message = Some(match written {
-            Ok(()) => (format!("{} recette(s) enregistrée(s)", list.len()), false),
-            Err(e) => (format!("Recettes non enregistrées : {e}"), true),
+            Ok(()) => (tf!("{} recipe(s) saved", "{} recette(s) enregistrée(s)", list.len()), false),
+            Err(e) => (tf!("Recipes not saved: {e}", "Recettes non enregistrées : {e}"), true),
         });
     }
 
     pub fn import_recipes(&mut self) {
-        let Some(path) = rfd::FileDialog::new().set_title("Importer des recettes").add_filter("Recettes", &["json"]).pick_file() else { return };
+        let Some(path) = rfd::FileDialog::new().set_title(tr("Import recipes", "Importer des recettes")).add_filter(tr("Recipes", "Recettes"), &["json"]).pick_file() else { return };
         let read = std::fs::read_to_string(&path).map_err(|e| e.to_string()).and_then(|s| recipe::parse_file(&s));
         match read {
             Ok(incoming) => {
                 let found = incoming.len();
                 let added = recipe::merge(&mut self.library, incoming);
                 self.persist_library();
-                self.message = Some((format!("{added} recette(s) ajoutée(s), {} déjà présente(s)", found - added), false));
+                self.message = Some((tf!("{added} recipe(s) added, {} already there", "{added} recette(s) ajoutée(s), {} déjà présente(s)", found - added), false));
             }
-            Err(e) => self.message = Some((format!("Import impossible : {e}"), true)),
+            Err(e) => self.message = Some((tf!("Can't import: {e}", "Import impossible : {e}"), true)),
         }
     }
 
     /// Ouvre le choix de l'emplacement pour envoyer une recette à l'appareil.
     pub fn open_send(&mut self, recipe: Option<usize>) {
         if self.library.is_empty() {
-            self.message = Some(("Enregistrez d'abord une recette dans « Mes recettes »".into(), false));
+            self.message = Some((tr("Save a recipe to “My recipes” first", "Enregistrez d'abord une recette dans « Mes recettes »").into(), false));
             return;
         }
         let recipe = recipe.or_else(|| self.applied_recipe()).unwrap_or(0);
@@ -1333,7 +1347,7 @@ impl App {
         if recipe.name.is_empty() {
             return;
         }
-        self.message = Some((format!("« {} » enregistrée dans « Mes recettes »", recipe.name), false));
+        self.message = Some((tf!("“{}” saved to “My recipes”", "« {} » enregistrée dans « Mes recettes »", recipe.name), false));
         match target {
             Some(i) => self.library[i] = recipe,
             None => self.library.push(recipe),
@@ -1387,7 +1401,7 @@ impl App {
                 let [w, h] = image.resolution();
                 let saved = image::save_buffer(&target, &rgba, w as u32, h as u32, image::ExtendedColorType::Rgba8);
                 if let Err(e) = &saved {
-                    eprintln!("capture non enregistrée : {e}");
+                    eprintln!("screenshot not saved: {e}");
                 }
                 std::process::exit(if saved.is_ok() { 0 } else { 1 });
             })));

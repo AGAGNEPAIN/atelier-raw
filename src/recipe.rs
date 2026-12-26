@@ -1,6 +1,8 @@
 //! Une recette : les réglages de développement, avec les codes de l'appareil.
 //! `None` = garder le réglage de prise de vue.
 
+use crate::lang::tr;
+
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
@@ -67,77 +69,78 @@ impl Recipe {
     }
 }
 
-pub type Choices = &'static [(i32, &'static str)];
+/// Code de l'appareil, nom anglais, nom français.
+pub type Choices = &'static [(i32, &'static str, &'static str)];
 
 pub const FILMS: Choices = &[
-    (1, "Provia / Standard"),
-    (2, "Velvia / Vive"),
-    (3, "Astia / Douce"),
-    (11, "Classic Chrome"),
-    (20, "Reala Ace"),
-    (4, "PRO Neg. Hi"),
-    (5, "PRO Neg. Std"),
-    (17, "Classic Neg."),
-    (19, "Nostalgic Neg."),
-    (16, "Eterna / Cinéma"),
-    (18, "Eterna Bleach Bypass"),
-    (12, "Acros"),
-    (13, "Acros + filtre jaune"),
-    (14, "Acros + filtre rouge"),
-    (15, "Acros + filtre vert"),
-    (6, "Monochrome"),
-    (7, "Monochrome + filtre jaune"),
-    (8, "Monochrome + filtre rouge"),
-    (9, "Monochrome + filtre vert"),
-    (10, "Sépia"),
+    (1, "Provia / Standard", "Provia / Standard"),
+    (2, "Velvia / Vivid", "Velvia / Vive"),
+    (3, "Astia / Soft", "Astia / Douce"),
+    (11, "Classic Chrome", "Classic Chrome"),
+    (20, "Reala Ace", "Reala Ace"),
+    (4, "PRO Neg. Hi", "PRO Neg. Hi"),
+    (5, "PRO Neg. Std", "PRO Neg. Std"),
+    (17, "Classic Neg.", "Classic Neg."),
+    (19, "Nostalgic Neg.", "Nostalgic Neg."),
+    (16, "Eterna / Cinema", "Eterna / Cinéma"),
+    (18, "Eterna Bleach Bypass", "Eterna Bleach Bypass"),
+    (12, "Acros", "Acros"),
+    (13, "Acros + yellow filter", "Acros + filtre jaune"),
+    (14, "Acros + red filter", "Acros + filtre rouge"),
+    (15, "Acros + green filter", "Acros + filtre vert"),
+    (6, "Monochrome", "Monochrome"),
+    (7, "Monochrome + yellow filter", "Monochrome + filtre jaune"),
+    (8, "Monochrome + red filter", "Monochrome + filtre rouge"),
+    (9, "Monochrome + green filter", "Monochrome + filtre vert"),
+    (10, "Sepia", "Sépia"),
 ];
 
-pub const DYNAMIC_RANGES: Choices = &[(100, "DR100"), (200, "DR200"), (400, "DR400")];
+pub const DYNAMIC_RANGES: Choices = &[(100, "DR100", "DR100"), (200, "DR200", "DR200"), (400, "DR400", "DR400")];
 
 pub const GRAINS: Choices = &[
-    (1, "Sans"),
-    (2, "Faible, petit"),
-    (3, "Fort, petit"),
-    (4, "Faible, gros"),
-    (5, "Fort, gros"),
+    (1, "Off", "Sans"),
+    (2, "Weak, small", "Faible, petit"),
+    (3, "Strong, small", "Fort, petit"),
+    (4, "Weak, large", "Faible, gros"),
+    (5, "Strong, large", "Fort, gros"),
 ];
 
-pub const STRENGTHS: Choices = &[(1, "Sans"), (2, "Faible"), (3, "Fort")];
+pub const STRENGTHS: Choices = &[(1, "Off", "Sans"), (2, "Weak", "Faible"), (3, "Strong", "Fort")];
 
 pub const WHITE_BALANCES: Choices = &[
-    (2, "Auto"),
-    (32800, "Auto priorité blanc"),
-    (32801, "Auto priorité ambiance"),
-    (4, "Lumière du jour"),
-    (32774, "Ombre"),
-    (32769, "Fluorescent 1"),
-    (32770, "Fluorescent 2"),
-    (32771, "Fluorescent 3"),
-    (6, "Incandescent"),
-    (8, "Sous l'eau"),
-    (32775, "Température (K)"),
-    (32776, "Perso 1"),
-    (32777, "Perso 2"),
-    (32778, "Perso 3"),
+    (2, "Auto", "Auto"),
+    (32800, "Auto, white priority", "Auto priorité blanc"),
+    (32801, "Auto, ambience priority", "Auto priorité ambiance"),
+    (4, "Daylight", "Lumière du jour"),
+    (32774, "Shade", "Ombre"),
+    (32769, "Fluorescent 1", "Fluorescent 1"),
+    (32770, "Fluorescent 2", "Fluorescent 2"),
+    (32771, "Fluorescent 3", "Fluorescent 3"),
+    (6, "Incandescent", "Incandescent"),
+    (8, "Underwater", "Sous l'eau"),
+    (32775, "Temperature (K)", "Température (K)"),
+    (32776, "Custom 1", "Perso 1"),
+    (32777, "Custom 2", "Perso 2"),
+    (32778, "Custom 3", "Perso 3"),
 ];
 pub const WB_KELVIN_CODE: i32 = 32775;
 
 pub const NOISE_REDUCTION: Choices = &[
-    (0x8000, "-4"),
-    (0x7000, "-3"),
-    (0x4000, "-2"),
-    (0x3000, "-1"),
-    (0x2000, "0"),
-    (0x1000, "+1"),
-    (0x0000, "+2"),
-    (0x6000, "+3"),
-    (0x5000, "+4"),
+    (0x8000, "-4", "-4"),
+    (0x7000, "-3", "-3"),
+    (0x4000, "-2", "-2"),
+    (0x3000, "-1", "-1"),
+    (0x2000, "0", "0"),
+    (0x1000, "+1", "+1"),
+    (0x0000, "+2", "+2"),
+    (0x6000, "+3", "+3"),
+    (0x5000, "+4", "+4"),
 ];
 
-pub const COLOR_SPACES: Choices = &[(1, "sRGB"), (2, "Adobe RGB")];
+pub const COLOR_SPACES: Choices = &[(1, "sRGB", "sRGB"), (2, "Adobe RGB", "Adobe RGB")];
 
 pub fn label(choices: Choices, code: i32) -> &'static str {
-    choices.iter().find(|c| c.0 == code).map_or("Autre", |c| c.1)
+    choices.iter().find(|c| c.0 == code).map_or(tr("Other", "Autre"), |c| tr(c.1, c.2))
 }
 
 pub fn is_monochrome(film: i32) -> bool {
@@ -148,10 +151,10 @@ pub fn is_monochrome(film: i32) -> bool {
 pub fn parse_file(text: &str) -> Result<Vec<Recipe>, String> {
     let list: Vec<Recipe> = serde_json::from_str(text)
         .or_else(|_| serde_json::from_str::<Recipe>(text).map(|r| vec![r]))
-        .map_err(|_| "ce fichier ne contient pas de recettes".to_string())?;
+        .map_err(|_| tr("this file contains no recipes", "ce fichier ne contient pas de recettes").to_string())?;
     let list: Vec<Recipe> = list.into_iter().filter(|r| !r.name.trim().is_empty() && !r.is_empty()).collect();
     if list.is_empty() {
-        return Err("ce fichier ne contient pas de recettes".into());
+        return Err(tr("this file contains no recipes", "ce fichier ne contient pas de recettes").into());
     }
     Ok(list)
 }

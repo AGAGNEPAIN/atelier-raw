@@ -1,5 +1,7 @@
 //! Barre du haut, recettes et pellicule.
 
+use crate::lang::tr;
+
 use super::style::{self, icon, primary, ACCENT, BAD, BG, CARD, GOOD, HOVER, LINE, MUTED, TEXT};
 use crate::app::{App, Origin};
 use crate::raf;
@@ -21,29 +23,29 @@ pub fn top_bar(app: &mut App, ui: &mut egui::Ui) {
                 let fill = if active { HOVER } else { Color32::TRANSPARENT };
                 ui.add(egui::Button::new(RichText::new(text).color(color)).fill(fill).min_size(egui::vec2(0.0, 24.0))).on_hover_text(keys).clicked()
             };
-            if tab(ui, format!("{}  Ordinateur", icon::DESKTOP), "⌘1", !app.camera_view) {
+            if tab(ui, tf!("{}  Computer", "{}  Ordinateur", icon::DESKTOP), "⌘1", !app.camera_view) {
                 app.set_view(false);
             }
-            if tab(ui, format!("{}  Appareil photo", icon::CAMERA), "⌘2", app.camera_view) {
+            if tab(ui, tf!("{}  Camera", "{}  Appareil photo", icon::CAMERA), "⌘2", app.camera_view) {
                 app.set_view(true);
             }
         });
-        if style::tool(ui, icon::FOLDER_OPEN, "Ouvrir un dossier… (⌘O)", false, true).clicked() {
+        if style::tool(ui, icon::FOLDER_OPEN, tr("Open a folder… (⌘O)", "Ouvrir un dossier… (⌘O)"), false, true).clicked() {
             app.choose_folder();
         }
         ui.add_space(8.0);
         let open = app.camera.ready || app.camera.card;
         let (color, text) = match (&app.camera.name, open, &app.camera.error) {
-            (_, _, Some(e)) => (BAD, format!("Appareil : {e}")),
-            (Some(n), true, _) if app.camera.card => (GOOD, format!("{n} · lecteur de carte")),
-            (Some(n), true, _) => (GOOD, format!("{n} · prêt à développer")),
-            (Some(n), false, _) => (ACCENT, format!("{n} · ouverture…")),
-            _ => (MUTED, "Aucun appareil".to_string()),
+            (_, _, Some(e)) => (BAD, tf!("Camera: {e}", "Appareil : {e}")),
+            (Some(n), true, _) if app.camera.card => (GOOD, tf!("{n} · card reader", "{n} · lecteur de carte")),
+            (Some(n), true, _) => (GOOD, tf!("{n} · ready to develop", "{n} · prêt à développer")),
+            (Some(n), false, _) => (ACCENT, tf!("{n} · opening…", "{n} · ouverture…")),
+            _ => (MUTED, tr("No camera", "Aucun appareil").to_string()),
         };
         let (dot, _) = ui.allocate_exact_size(egui::vec2(8.0, 8.0), Sense::hover());
         ui.painter().circle_filled(dot.center(), 3.5, color);
         ui.label(RichText::new(text).color(MUTED).size(12.0)).on_hover_text(
-            "Branchez l'appareil en USB. Mode de connexion à choisir sur l'appareil :\n• voir les photos de la carte : « USB CARD READER »\n• développer : « USB RAW CONV./BACKUP RESTORE »",
+            tr("Connect the camera with USB. Connection mode to choose on the camera:\n• browse the photos on the card: “USB CARD READER”\n• develop: “USB RAW CONV./BACKUP RESTORE”", "Branchez l'appareil en USB. Mode de connexion à choisir sur l'appareil :\n• voir les photos de la carte : « USB CARD READER »\n• développer : « USB RAW CONV./BACKUP RESTORE »"),
         );
 
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -52,23 +54,27 @@ pub fn top_bar(app: &mut App, ui: &mut egui::Ui) {
                 let n = targets.len();
                 let ready = n > 0 && (app.camera.ready || !App::needs_camera(&targets));
                 let text = match n {
-                    0 | 1 => format!("{}  Développer…", icon::EXPORT),
-                    _ => format!("{}  Développer {n} photos…", icon::EXPORT),
+                    0 | 1 => tf!("{}  Develop…", "{}  Développer…", icon::EXPORT),
+                    _ => tf!("{}  Develop {n} photos…", "{}  Développer {n} photos…", icon::EXPORT),
                 };
-                let why = if n == 0 { "Sélectionnez au moins une photo" } else { "Branchez l'appareil pour développer des RAW" };
+                let why = if n == 0 { tr("Select at least one photo", "Sélectionnez au moins une photo") } else { tr("Connect the camera to develop RAW files", "Branchez l'appareil pour développer des RAW") };
                 if ui.add_enabled(ready, primary(text)).on_hover_text("⌘E").on_disabled_hover_text(why).clicked() {
                     app.export();
                 }
             }
-            if style::tool(ui, icon::SIDEBAR, "Masquer les panneaux (F)", app.focus, true).clicked() {
+            if style::tool(ui, icon::SIDEBAR, tr("Hide panels (F)", "Masquer les panneaux (F)"), app.focus, true).clicked() {
                 app.focus = !app.focus;
             }
-            if style::tool(ui, icon::KEYBOARD, "Raccourcis clavier (H)", app.help, true).clicked() {
+            let language = egui::Button::new(RichText::new(if app.display.french { "FR" } else { "EN" }).size(12.0).color(MUTED)).frame(false).min_size(egui::vec2(28.0, 28.0));
+            if ui.add(language).on_hover_text(tr("Switch to French (⌘L)", "Passer en anglais (⌘L)")).clicked() {
+                app.toggle_language();
+            }
+            if style::tool(ui, icon::KEYBOARD, tr("Keyboard shortcuts (H)", "Raccourcis clavier (H)"), app.help, true).clicked() {
                 app.help = true;
             }
             if let Some((text, error)) = app.message.clone() {
                 let text = RichText::new(text).color(if error { BAD } else { MUTED }).size(12.0);
-                if ui.add(egui::Label::new(text).truncate().sense(Sense::click())).on_hover_text("Cliquer pour effacer").clicked() {
+                if ui.add(egui::Label::new(text).truncate().sense(Sense::click())).on_hover_text(tr("Click to dismiss", "Cliquer pour effacer")).clicked() {
                     app.message = None;
                 }
             }
@@ -145,18 +151,18 @@ pub fn recipes(app: &mut App, ui: &mut egui::Ui) {
     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 2.0;
         let n = app.selection.len();
-        ui.label(style::caption("RECETTES")).on_hover_text(format!("Un clic applique à la sélection ({n})"));
+        ui.label(style::caption(tr("RECIPES", "RECETTES"))).on_hover_text(tf!("A click applies to the selection ({n})", "Un clic applique à la sélection ({n})"));
         ui.add_space(4.0);
-        if row(ui, "Comme à la prise de vue", "Aucune recette", "", "0", active(&Recipe::default())).clicked() {
+        if row(ui, tr("As shot", "Comme à la prise de vue"), tr("No recipe", "Aucune recette"), "", "0", active(&Recipe::default())).clicked() {
             apply = Some(Recipe::default());
         }
 
         ui.add_space(12.0);
         ui.horizontal(|ui| {
-            ui.label(style::caption("DANS L'APPAREIL"));
+            ui.label(style::caption(tr("IN THE CAMERA", "DANS L'APPAREIL")));
             if app.camera.ready {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                    if style::tool(ui, icon::ARROWS_CLOCKWISE, "Relire les recettes de l'appareil (⌘⇧L)", false, true).clicked() {
+                    if style::tool(ui, icon::ARROWS_CLOCKWISE, tr("Read the camera recipes again (⌘⇧L)", "Relire les recettes de l'appareil (⌘⇧L)"), false, true).clicked() {
                         app.refresh_slots();
                     }
                 });
@@ -164,9 +170,9 @@ pub fn recipes(app: &mut App, ui: &mut egui::Ui) {
         });
         if app.slots.is_empty() {
             let text = if app.camera.ready {
-                "Lecture des recettes…"
+                tr("Reading recipes…", "Lecture des recettes…")
             } else {
-                "Branchez l'appareil pour voir vos réglages C1 à C7."
+                tr("Connect the camera to see your C1 to C7 settings.", "Branchez l'appareil pour voir vos réglages C1 à C7.")
             };
             ui.label(RichText::new(text).color(MUTED));
         }
@@ -175,22 +181,22 @@ pub fn recipes(app: &mut App, ui: &mut egui::Ui) {
             if let Some((_, exact)) = taken.as_ref().filter(|(name, _)| *name == r.name) {
                 taken_mark(ui, response.rect, *exact);
             }
-            if pencil(ui, response.rect, ("c", *slot), &format!("Modifier C{slot} directement (⌥⌘{slot})")) {
+            if pencil(ui, response.rect, ("c", *slot), &tf!("Edit C{slot} directly (⌥⌘{slot})", "Modifier C{slot} directement (⌥⌘{slot})")) {
                 edit = Some(Origin::Slot(*slot));
             } else if response.clicked() {
                 apply = Some(r.clone());
             }
             response.context_menu(|ui| {
-                if ui.add(egui::Button::new("Modifier…").shortcut_text(format!("⌥⌘{slot}"))).clicked() {
+                if ui.add(egui::Button::new(tr("Edit…", "Modifier…")).shortcut_text(format!("⌥⌘{slot}"))).clicked() {
                     edit = Some(Origin::Slot(*slot));
                     ui.close();
                 }
-                if ui.add(egui::Button::new("Copier dans « Mes recettes »").shortcut_text(format!("⌥{slot}"))).clicked() {
+                if ui.add(egui::Button::new(tr("Copy to “My recipes”", "Copier dans « Mes recettes »")).shortcut_text(format!("⌥{slot}"))).clicked() {
                     keep = Some(r.clone());
                     ui.close();
                 }
                 let saved = crate::camera::backups::latest(*slot).is_some();
-                if saved && ui.add_enabled(app.camera.ready, egui::Button::new("Rétablir l'ancien réglage")).clicked() {
+                if saved && ui.add_enabled(app.camera.ready, egui::Button::new(tr("Restore previous setting", "Rétablir l'ancien réglage"))).clicked() {
                     restore = Some(*slot);
                     ui.close();
                 }
@@ -199,23 +205,23 @@ pub fn recipes(app: &mut App, ui: &mut egui::Ui) {
 
         ui.add_space(12.0);
         ui.horizontal(|ui| {
-            ui.label(style::caption("MES RECETTES"));
+            ui.label(style::caption(tr("MY RECIPES", "MES RECETTES")));
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 1.0;
-                if style::tool(ui, icon::PLUS, "Nouvelle recette (⌘N)", false, true).clicked() {
+                if style::tool(ui, icon::PLUS, tr("New recipe (⌘N)", "Nouvelle recette (⌘N)"), false, true).clicked() {
                     edit = Some(Origin::New);
                 }
                 let any = !app.library.is_empty();
-                if style::tool(ui, icon::UPLOAD_SIMPLE, "Exporter toutes mes recettes (⌘⇧E)", false, any).clicked() {
+                if style::tool(ui, icon::UPLOAD_SIMPLE, tr("Export all my recipes (⌘⇧E)", "Exporter toutes mes recettes (⌘⇧E)"), false, any).clicked() {
                     export = Some(None);
                 }
-                if style::tool(ui, icon::DOWNLOAD_SIMPLE, "Importer des recettes (⌘⇧I)", false, true).clicked() {
+                if style::tool(ui, icon::DOWNLOAD_SIMPLE, tr("Import recipes (⌘⇧I)", "Importer des recettes (⌘⇧I)"), false, true).clicked() {
                     import = true;
                 }
             });
         });
         if app.library.is_empty() {
-            ui.label(RichText::new("Créez-en une avec +, ou réglez une photo à droite puis enregistrez-la.").color(MUTED));
+            ui.label(RichText::new(tr("Create one with +, or adjust a photo on the right and save it.", "Créez-en une avec +, ou réglez une photo à droite puis enregistrez-la.")).color(MUTED));
         }
         for (i, r) in app.library.iter().enumerate() {
             let keys = if i < 9 { format!("⇧{}", i + 1) } else { String::new() };
@@ -223,7 +229,7 @@ pub fn recipes(app: &mut App, ui: &mut egui::Ui) {
             if let Some((_, exact)) = taken.as_ref().filter(|(name, _)| *name == r.name) {
                 taken_mark(ui, response.rect, *exact);
             }
-            if pencil(ui, response.rect, ("m", i as u16), "Modifier cette recette (E si elle est appliquée)") {
+            if pencil(ui, response.rect, ("m", i as u16), tr("Edit this recipe (E when applied)", "Modifier cette recette (E si elle est appliquée)")) {
                 edit = Some(Origin::Library(i));
             } else if response.clicked() {
                 apply = Some(r.clone());
@@ -236,25 +242,25 @@ pub fn recipes(app: &mut App, ui: &mut egui::Ui) {
                     }
                     clicked
                 };
-                if item(ui, "Modifier…", "E", true) {
+                if item(ui, tr("Edit…", "Modifier…"), "E", true) {
                     edit = Some(Origin::Library(i));
                 }
-                if item(ui, "Renommer…", "⌘⇧R", true) {
+                if item(ui, tr("Rename…", "Renommer…"), "⌘⇧R", true) {
                     rename = Some(i);
                 }
-                if item(ui, "Monter", "⌥↑", i > 0) {
+                if item(ui, tr("Move up", "Monter"), "⌥↑", i > 0) {
                     moved = Some((i, -1));
                 }
-                if item(ui, "Descendre", "⌥↓", i + 1 < app.library.len()) {
+                if item(ui, tr("Move down", "Descendre"), "⌥↓", i + 1 < app.library.len()) {
                     moved = Some((i, 1));
                 }
-                if item(ui, "Envoyer dans l'appareil…", "⌘⇧K", true) {
+                if item(ui, tr("Send to camera…", "Envoyer dans l'appareil…"), "⌘⇧K", true) {
                     send = Some(Some(i));
                 }
-                if item(ui, "Exporter cette recette…", "", true) {
+                if item(ui, tr("Export this recipe…", "Exporter cette recette…"), "", true) {
                     export = Some(Some(i));
                 }
-                if item(ui, "Supprimer", "⌘⇧⌫", true) {
+                if item(ui, tr("Delete", "Supprimer"), "⌘⇧⌫", true) {
                     delete = Some(i);
                 }
             });
@@ -296,25 +302,25 @@ pub fn recipes(app: &mut App, ui: &mut egui::Ui) {
 pub fn filmstrip(app: &mut App, ui: &mut egui::Ui) {
     ui.horizontal(|ui| {
         let folder = app.folder.as_ref().and_then(|f| f.file_name()).map(|n| n.to_string_lossy().into_owned());
-        ui.label(style::strong(folder.unwrap_or_else(|| "Aucun dossier".into())).size(12.0));
+        ui.label(style::strong(folder.unwrap_or_else(|| tr("No folder", "Aucun dossier").into())).size(12.0));
         let (n, s) = (app.files.len(), app.selection.len());
         let plural = |n: usize| if n > 1 { "s" } else { "" };
-        let count = format!("{n} photo{} · {s} sélectionnée{}", plural(n), plural(s));
-        ui.label(RichText::new(count).color(MUTED).size(12.0)).on_hover_text("Cmd ou Maj + clic pour en choisir plusieurs");
+        let count = tf!("{n} photo{} · {s} selected{:.0}", "{n} photo{} · {s} sélectionnée{}", plural(n), plural(s));
+        ui.label(RichText::new(count).color(MUTED).size(12.0)).on_hover_text(tr("Cmd or Shift + click to pick several", "Cmd ou Maj + clic pour en choisir plusieurs"));
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if style::tool(ui, icon::X, "Tout désélectionner (⌘D)", false, s > 0).clicked() {
+            if style::tool(ui, icon::X, tr("Deselect all (⌘D)", "Tout désélectionner (⌘D)"), false, s > 0).clicked() {
                 app.selection.clear();
             }
-            if style::tool(ui, icon::CHECKS, "Tout sélectionner (⌘A)", false, n > 0).clicked() {
+            if style::tool(ui, icon::CHECKS, tr("Select all (⌘A)", "Tout sélectionner (⌘A)"), false, n > 0).clicked() {
                 app.selection = (0..app.files.len()).collect();
             }
             ui.separator();
             let targets = app.targets();
-            if style::tool(ui, icon::TRASH, "Supprimer… (⌫)", false, !targets.is_empty()).clicked() {
+            if style::tool(ui, icon::TRASH, tr("Delete… (⌫)", "Supprimer… (⌫)"), false, !targets.is_empty()).clicked() {
                 app.ask_trash();
             }
             let modified = targets.iter().any(|p| app.is_modified(p));
-            if style::tool(ui, icon::ARROW_U_UP_LEFT, "Annuler les modifications (⌘R)", false, modified).clicked() {
+            if style::tool(ui, icon::ARROW_U_UP_LEFT, tr("Remove edits (⌘R)", "Annuler les modifications (⌘R)"), false, modified).clicked() {
                 app.revert();
             }
         });
@@ -338,15 +344,15 @@ pub fn filmstrip(app: &mut App, ui: &mut egui::Ui) {
                 let modified = app.is_modified(path);
                 response.context_menu(|ui| {
                     let auto = app.camera.ready && raf::is_raf(path);
-                    if ui.add_enabled(auto, egui::Button::new("Réglage auto").shortcut_text("⌘U")).clicked() {
+                    if ui.add_enabled(auto, egui::Button::new(tr("Auto adjust", "Réglage auto")).shortcut_text("⌘U")).clicked() {
                         adjust = Some(i);
                         ui.close();
                     }
-                    if ui.add_enabled(modified, egui::Button::new("Annuler les modifications").shortcut_text("⌘R")).clicked() {
+                    if ui.add_enabled(modified, egui::Button::new(tr("Remove edits", "Annuler les modifications")).shortcut_text("⌘R")).clicked() {
                         menu = Some((i, false));
                         ui.close();
                     }
-                    if ui.add(egui::Button::new("Mettre à la corbeille…").shortcut_text("⌫")).clicked() {
+                    if ui.add(egui::Button::new(tr("Move to Trash…", "Mettre à la corbeille…")).shortcut_text("⌫")).clicked() {
                         menu = Some((i, true));
                         ui.close();
                     }

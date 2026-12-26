@@ -192,7 +192,7 @@ pub fn write_export(jpeg: &[u8], source: &Path, folder: &Path, edit: &Edit, outp
         let img = crop(&rotate(raf::decode_upright(jpeg)?, edit), edit.frame);
         output.encode(&img, &kept_segments(jpeg, output.metadata))?
     };
-    std::fs::write(&path, bytes).map_err(|e| format!("écriture impossible : {e}"))?;
+    std::fs::write(&path, bytes).map_err(|e| tf!("can't write the file: {e}", "écriture impossible : {e}"))?;
     Ok(path)
 }
 

@@ -1,5 +1,7 @@
 //! Les commandes Fuji : recettes C1–C7 et développement d'un RAW par l'appareil.
 
+use crate::lang::tr;
+
 use super::{Transport, PTP_OK};
 use crate::recipe::{is_monochrome, Recipe, WB_KELVIN_CODE};
 use serde::{Deserialize, Serialize};
@@ -52,7 +54,7 @@ const PARAMS_AT: usize = 0x201;
 /// Écrit la recette dans le profil renvoyé par l'appareil, sans toucher au reste.
 pub fn patch_profile(profile: &mut [u8], r: &Recipe) -> Result<(), String> {
     if profile.len() < PARAMS_AT + 4 {
-        return Err(format!("profil de développement inattendu ({} octets)", profile.len()));
+        return Err(tf!("unexpected development profile ({} bytes)", "profil de développement inattendu ({} octets)", profile.len()));
     }
     let count = u16::from_le_bytes([profile[0], profile[1]]) as usize;
     let available = count.min((profile.len() - PARAMS_AT) / 4);
@@ -179,7 +181,7 @@ pub fn read_slots(t: &dyn Transport) -> Result<Vec<(u16, Recipe)>, String> {
         let _ = set_prop(t, PROP_SLOT, &(b as u16).to_le_bytes());
     }
     if slots.is_empty() {
-        return Err("cet appareil n'a pas renvoyé de recettes".into());
+        return Err(tr("this camera returned no recipes", "cet appareil n'a pas renvoyé de recettes").into());
     }
     Ok(slots)
 }
@@ -265,7 +267,7 @@ fn select_slot(t: &dyn Transport, slot: u16) -> Result<(), String> {
     set_prop(t, PROP_SLOT, &slot.to_le_bytes())?;
     // Ne jamais écrire dans un autre emplacement que celui demandé.
     if uint_prop(t, PROP_SLOT) != Some(slot as i32) {
-        return Err(format!("l'appareil n'a pas sélectionné C{slot}"));
+        return Err(tf!("the camera did not select C{slot}", "l'appareil n'a pas sélectionné C{slot}"));
     }
     Ok(())
 }
@@ -308,7 +310,7 @@ pub fn read_slot(t: &dyn Transport, slot: u16) -> Result<SlotBackup, String> {
 /// réglages demandés que cet appareil n'a pas.
 pub fn write_slot(t: &dyn Transport, slot: u16, r: &Recipe, keep: impl FnOnce(&SlotBackup) -> Result<(), String>) -> Result<Vec<&'static str>, String> {
     if !(1..=SLOTS).contains(&slot) {
-        return Err("emplacement inconnu".into());
+        return Err(tr("unknown slot", "emplacement inconnu").into());
     }
     in_slot(t, slot, || {
         let backup = contents(t, slot)?;
@@ -318,15 +320,15 @@ pub fn write_slot(t: &dyn Transport, slot: u16, r: &Recipe, keep: impl FnOnce(&S
         let mut refused = Vec::new();
         let mut missing = Vec::new();
         if set_prop(t, PROP_SLOT_NAME, &to_ptp_string(&slot_name(&r.name))).is_err() {
-            refused.push("nom".to_string());
+            refused.push(tr("name", "nom").to_string());
         }
         for &prop in &SLOT_PROPS {
             let Some(&(_, value)) = wanted.iter().find(|w| w.0 == prop) else { continue };
             // Un réglage que l'emplacement ne contient pas n'existe pas sur ce modèle.
             if !backup.values.iter().any(|v| v.0 == prop) {
                 match prop {
-                    0xD198 if value > 1 => missing.push("peau lisse"),
-                    0xD1A4 => missing.push("espace colorimétrique"),
+                    0xD198 if value > 1 => missing.push(tr("smooth skin", "peau lisse")),
+                    0xD1A4 => missing.push(tr("color space", "espace colorimétrique")),
                     _ => {}
                 }
                 continue;
@@ -344,8 +346,8 @@ pub fn write_slot(t: &dyn Transport, slot: u16, r: &Recipe, keep: impl FnOnce(&S
             return Ok(missing);
         }
         let left = put_back(t, &backup);
-        let state = if left == 0 { "l'ancien réglage a été rétabli".to_string() } else { format!("{left} réglage(s) n'ont pas pu être rétablis : vérifiez C{slot} sur l'appareil") };
-        Err(format!("l'appareil a refusé {} ; {state}", refused.join(", ")))
+        let state = if left == 0 { tr("the previous setting was restored", "l'ancien réglage a été rétabli").to_string() } else { tf!("{left} setting(s) could not be restored: check C{slot} on the camera", "{left} réglage(s) n'ont pas pu être rétablis : vérifiez C{slot} sur l'appareil") };
+        Err(tf!("the camera refused {}; {state}", "l'appareil a refusé {} ; {state}", refused.join(", ")))
     })
 }
 
@@ -353,7 +355,7 @@ pub fn write_slot(t: &dyn Transport, slot: u16, r: &Recipe, keep: impl FnOnce(&S
 pub fn restore_slot(t: &dyn Transport, backup: &SlotBackup) -> Result<(), String> {
     in_slot(t, backup.slot, || match put_back(t, backup) {
         0 => Ok(()),
-        n => Err(format!("{n} réglage(s) refusés : vérifiez C{} sur l'appareil", backup.slot)),
+        n => Err(tf!("{n} setting(s) refused: check C{} on the camera", "{n} réglage(s) refusés : vérifiez C{} sur l'appareil", backup.slot)),
     })
 }
 
@@ -385,7 +387,7 @@ pub fn upload(t: &dyn Transport, raf: &[u8]) -> Result<(), String> {
     }
     t.call(SEND_OBJECT_INFO, &[0, 0, 0], Some(&raf_object_info(raf.len())))
         .and_then(|_| t.call(SEND_OBJECT, &[], Some(raf)))
-        .map_err(|e| format!("{e}. Le RAF doit venir du même modèle que l'appareil branché."))?;
+        .map_err(|e| tf!("{e}. The RAF must come from the same model as the connected camera.", "{e}. Le RAF doit venir du même modèle que l'appareil branché."))?;
     Ok(())
 }
 
@@ -402,7 +404,7 @@ pub fn convert(t: &dyn Transport, profile: &[u8], full: bool) -> Result<Vec<u8>,
             break h;
         }
         if start.elapsed() > Duration::from_millis(timeout) {
-            return Err("l'appareil n'a pas terminé le développement à temps".into());
+            return Err(tr("the camera did not finish developing in time", "l'appareil n'a pas terminé le développement à temps").into());
         }
         std::thread::sleep(Duration::from_millis(poll));
     };
@@ -410,7 +412,7 @@ pub fn convert(t: &dyn Transport, profile: &[u8], full: bool) -> Result<Vec<u8>,
     let image = t.command(GET_OBJECT, &[handle], None)?;
     let _ = t.command(DELETE_OBJECT, &[handle, 0], None);
     if image.code != PTP_OK || image.data.is_empty() {
-        return Err(format!("image non reçue (réponse 0x{:04X})", image.code));
+        return Err(tf!("no picture received (response 0x{:04X})", "image non reçue (réponse 0x{:04X})", image.code));
     }
     Ok(image.data)
 }
@@ -475,7 +477,7 @@ mod tests {
             Ok(())
         })
         .unwrap();
-        assert_eq!(missing, ["peau lisse"]);
+        assert_eq!(missing, ["smooth skin"]);
         let at = |p| t.slots.borrow().get(&(3, p)).cloned();
         assert_eq!(ptp_string(&at(PROP_SLOT_NAME).unwrap()), "Ete dore a la tres longue");
         assert_eq!(at(0xD19E), Some((-10i16).to_le_bytes().to_vec()));
@@ -493,7 +495,7 @@ mod tests {
         t.slots.borrow_mut().insert((1, 0xD192), vec![11, 0]);
         let recipe = Recipe { name: "Neuve".into(), film: Some(2), chrome: Some(3), ..Default::default() };
         let error = write_slot(&t, 1, &recipe, |_| Ok(())).unwrap_err();
-        assert!(error.contains("0xD196") && error.contains("rétabli"), "{error}");
+        assert!(error.contains("0xD196") && error.contains("restored"), "{error}");
         assert_eq!(ptp_string(&t.slots.borrow()[&(1, PROP_SLOT_NAME)]), "Ancienne");
         assert_eq!(t.slots.borrow()[&(1, 0xD192)], vec![11, 0]);
         // Sans sauvegarde, rien n'est écrit.

@@ -1,5 +1,7 @@
 //! L'image au centre et l'outil de recadrage.
 
+use crate::lang::tr;
+
 use super::keys::{self, CMD, NONE, SHIFT};
 use super::style::{self, icon, primary, ACCENT, MUTED, TEXT};
 use crate::app::{App, CropTool, Picture};
@@ -88,9 +90,9 @@ fn empty(ui: &mut egui::Ui, title: &str, detail: &str) {
 pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let Some(path) = app.current_path() else {
         if app.folder.is_some() {
-            empty(ui, "Aucune photo ici", "Ce dossier ne contient ni RAF ni JPEG.");
+            empty(ui, tr("No photo here", "Aucune photo ici"), tr("This folder holds no RAF or JPEG file.", "Ce dossier ne contient ni RAF ni JPEG."));
         } else {
-            empty(ui, "Ouvrez un dossier de photos", "Vos fichiers RAF s'affichent sans l'appareil ; il les développe une fois branché.");
+            empty(ui, tr("Open a folder of photos", "Ouvrez un dossier de photos"), tr("Your RAF files show without the camera; it develops them once connected.", "Vos fichiers RAF s'affichent sans l'appareil ; il les développe une fois branché."));
         }
         return;
     };
@@ -106,38 +108,38 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         const WIDTH: f32 = 405.0;
         ui.add_space(((ui.available_width() - WIDTH) / 2.0).max(0.0));
         ui.spacing_mut().item_spacing.x = 3.0;
-        if style::tool(ui, icon::ARROW_ARC_LEFT, "Annuler (⌘Z)", false, app.can_undo()).clicked() {
+        if style::tool(ui, icon::ARROW_ARC_LEFT, tr("Undo (⌘Z)", "Annuler (⌘Z)"), false, app.can_undo()).clicked() {
             app.undo(false);
         }
-        if style::tool(ui, icon::ARROW_ARC_RIGHT, "Rétablir (⌘⇧Z)", false, app.can_redo()).clicked() {
+        if style::tool(ui, icon::ARROW_ARC_RIGHT, tr("Redo (⌘⇧Z)", "Rétablir (⌘⇧Z)"), false, app.can_redo()).clicked() {
             app.undo(true);
         }
         ui.separator();
-        if style::tool(ui, icon::CROP, "Recadrer (C)", false, true).clicked() {
+        if style::tool(ui, icon::CROP, tr("Crop (C)", "Recadrer (C)"), false, true).clicked() {
             app.start_crop();
         }
-        if style::tool(ui, icon::ARROW_COUNTER_CLOCKWISE, "Pivoter à gauche (G)", false, true).clicked() {
+        if style::tool(ui, icon::ARROW_COUNTER_CLOCKWISE, tr("Rotate left (G)", "Pivoter à gauche (G)"), false, true).clicked() {
             app.rotate(3);
         }
-        if style::tool(ui, icon::ARROW_CLOCKWISE, "Pivoter à droite (D)", false, true).clicked() {
+        if style::tool(ui, icon::ARROW_CLOCKWISE, tr("Rotate right (D)", "Pivoter à droite (D)"), false, true).clicked() {
             app.rotate(1);
         }
         ui.separator();
         let text = egui::Button::new("100 %").frame_when_inactive(false).min_size(vec2(0.0, 28.0));
-        if ui.add(text).on_hover_text("Un pixel de l'image par pixel d'écran (Z)").clicked() {
+        if ui.add(text).on_hover_text(tr("One picture pixel per screen pixel (Z)", "Un pixel de l'image par pixel d'écran (Z)")).clicked() {
             app.zoom_to_pixels = true;
         }
         // Toujours affiché : la barre ne bouge pas pendant qu'on pince.
         let zoom = format!("{}  × {:.1}", icon::ARROWS_IN, app.zoom);
         let reset = egui::Button::new(zoom).frame_when_inactive(false).min_size(vec2(68.0, 28.0));
-        if ui.add_enabled(app.zoom > 1.001, reset).on_hover_text("Réinitialiser le zoom (⇧Z)").on_disabled_hover_text("Pincez le trackpad, ou + et −, pour zoomer").clicked() {
+        if ui.add_enabled(app.zoom > 1.001, reset).on_hover_text(tr("Reset zoom (⇧Z)", "Réinitialiser le zoom (⇧Z)")).on_disabled_hover_text(tr("Pinch the trackpad, or + and −, to zoom", "Pincez le trackpad, ou + et −, pour zoomer")).clicked() {
             app.reset_zoom();
         }
         ui.separator();
-        if style::tool(ui, icon::SQUARE_SPLIT_HORIZONTAL, "Côte à côte (S)", app.compare, true).clicked() {
+        if style::tool(ui, icon::SQUARE_SPLIT_HORIZONTAL, tr("Side by side (S)", "Côte à côte (S)"), app.compare, true).clicked() {
             app.compare = !app.compare;
         }
-        let held = style::tool(ui, icon::EYE, "Maintenir pour voir l'image d'avant (A)", false, !app.compare);
+        let held = style::tool(ui, icon::EYE, tr("Hold to see the previous picture (A)", "Maintenir pour voir l'image d'avant (A)"), false, !app.compare);
         let key = !ui.ctx().egui_wants_keyboard_input() && ui.input(|i| i.modifiers.is_none() && i.key_down(egui::Key::A));
         app.show_before = !app.compare && (held.is_pointer_button_down_on() || key);
     });
@@ -156,20 +158,20 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let (picture, caption) = match (developed, &app.original) {
         (Some((picture, fresh)), _) => (
             picture,
-            if fresh { "Développé par l'appareil" } else { "Mise à jour de l'aperçu…" },
+            if fresh { tr("Developed by the camera", "Développé par l'appareil") } else { tr("Updating preview…", "Mise à jour de l'aperçu…") },
         ),
         (None, Some((p, Ok(picture)))) if *p == path => (
             picture,
             if app.developing.as_ref() == Some(&path) && !app.show_before {
-                "Développement de l'aperçu…"
+                tr("Developing preview…", "Développement de l'aperçu…")
             } else if app.show_before || settings.is_empty() {
-                "Image de prise de vue"
+                tr("As shot", "Image de prise de vue")
             } else {
-                "Image de prise de vue — la recette sera visible avec l'appareil branché"
+                tr("As shot — the recipe will show once the camera is connected", "Image de prise de vue — la recette sera visible avec l'appareil branché")
             },
         ),
         (None, Some((p, Err(e)))) if *p == path => {
-            empty(ui, "Image illisible", &e.clone());
+            empty(ui, tr("Unreadable picture", "Image illisible"), &e.clone());
             return;
         }
         _ => {
@@ -186,8 +188,8 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             ui.centered_and_justified(|ui| ui.spinner());
             return;
         };
-        let caption = if settings.is_empty() { "Aucune recette appliquée" } else { caption };
-        vec![("Original", original), (caption, picture)]
+        let caption = if settings.is_empty() { tr("No recipe applied", "Aucune recette appliquée") } else { caption };
+        vec![(tr("Original", "Original"), original), (caption, picture)]
     } else {
         vec![(caption, picture)]
     };
@@ -341,13 +343,13 @@ fn crop_view(app: &mut App, ui: &mut egui::Ui) {
     };
     ui.horizontal_wrapped(|ui| {
         let mut chosen = None;
-        if ui.selectable_label(tool.ratio.is_none(), "Libre").on_hover_text("0").clicked() || keys::take(ui.ctx(), NONE, egui::Key::Num0) {
+        if ui.selectable_label(tool.ratio.is_none(), tr("Free", "Libre")).on_hover_text("0").clicked() || keys::take(ui.ctx(), NONE, egui::Key::Num0) {
             tool.ratio = None;
         }
         let active = |tool: &CropTool, r: f32| {
             tool.ratio.is_some_and(|t| (t - r).abs() < 0.001 || (t - 1.0 / r).abs() < 0.001)
         };
-        let original = ui.selectable_label(tool.ratio.is_some_and(|t| (t - image_ratio).abs() < 0.001), "Original");
+        let original = ui.selectable_label(tool.ratio.is_some_and(|t| (t - image_ratio).abs() < 0.001), tr("Original", "Original"));
         if original.on_hover_text("O").clicked() || keys::take(ui.ctx(), NONE, egui::Key::O) {
             chosen = Some(image_ratio);
         }
@@ -359,7 +361,7 @@ fn crop_view(app: &mut App, ui: &mut egui::Ui) {
         }
         let flip = keys::take(ui.ctx(), NONE, egui::Key::V);
         tool.portrait ^= flip;
-        if ui.checkbox(&mut tool.portrait, "Vertical").on_hover_text("V").changed() || flip {
+        if ui.checkbox(&mut tool.portrait, tr("Vertical", "Vertical")).on_hover_text("V").changed() || flip {
             chosen = tool.ratio.map(|r| 1.0 / r);
         }
         if let Some(r) = chosen {
@@ -368,9 +370,9 @@ fn crop_view(app: &mut App, ui: &mut egui::Ui) {
         }
     });
     ui.horizontal(|ui| {
-        ui.label("Redresser");
+        ui.label(tr("Straighten", "Redresser"));
         let slider = egui::Slider::new(&mut tool.edit.angle, -45.0..=45.0).suffix("°").fixed_decimals(1);
-        let mut turned = ui.add(slider).on_hover_text("← → (⇧ : finement)").changed();
+        let mut turned = ui.add(slider).on_hover_text(tr("← → (⇧: fine)", "← → (⇧ : finement)")).changed();
         for (key, sign) in [(egui::Key::ArrowLeft, -1.0), (egui::Key::ArrowRight, 1.0)] {
             let by = if keys::take(ui.ctx(), NONE, key) { 0.5 } else if keys::take(ui.ctx(), SHIFT, key) { 0.1 } else { 0.0 };
             if by > 0.0 {
@@ -385,27 +387,27 @@ fn crop_view(app: &mut App, ui: &mut egui::Ui) {
             }
         }
         let left = keys::take(ui.ctx(), NONE, egui::Key::G);
-        if ui.button("Quart de tour").on_hover_text("D (G : dans l'autre sens)").clicked() || keys::take(ui.ctx(), NONE, egui::Key::D) || left {
+        if ui.button(tr("Quarter turn", "Quart de tour")).on_hover_text(tr("D (G: the other way)", "D (G : dans l'autre sens)")).clicked() || keys::take(ui.ctx(), NONE, egui::Key::D) || left {
             tool.edit.quarters = (tool.edit.quarters + if left { 3 } else { 1 }) % 4;
             tool.edit.frame = Frame::FULL;
             tool.ratio = None;
         }
-        if ui.button("Réinitialiser").on_hover_text("⌘R").clicked() || keys::take(ui.ctx(), CMD, egui::Key::R) {
+        if ui.button(tr("Reset", "Réinitialiser")).on_hover_text("⌘R").clicked() || keys::take(ui.ctx(), CMD, egui::Key::R) {
             tool.edit = Edit::default();
             tool.ratio = None;
         }
         ui.separator();
-        if ui.add(primary(format!("{}  Valider (Entrée)", icon::CHECK))).clicked() {
+        if ui.add(primary(tf!("{}  Apply (Enter)", "{}  Valider (Entrée)", icon::CHECK))).clicked() {
             done = Some(true);
         }
-        if ui.button("Annuler (Échap)").clicked() {
+        if ui.button(tr("Cancel (Esc)", "Annuler (Échap)")).clicked() {
             done = Some(false);
         }
     });
 
     let o = oriented_size(full, &tool.edit);
     let pixels = (o.x * tool.edit.frame.w, o.y * tool.edit.frame.h);
-    let warn = if pixels.0.min(pixels.1) < 1000.0 { " — petite image, la qualité peut en souffrir" } else { "" };
+    let warn = if pixels.0.min(pixels.1) < 1000.0 { tr(" — small picture, quality may suffer", " — petite image, la qualité peut en souffrir") } else { "" };
     ui.label(RichText::new(format!("{:.0} × {:.0} pixels{warn}", pixels.0, pixels.1)).color(MUTED).size(11.5));
 
     let area = ui.available_rect_before_wrap().shrink(12.0);

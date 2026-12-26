@@ -1,5 +1,7 @@
 //! L'histogramme de l'image affichée, telle qu'elle est recadrée.
 
+use crate::lang::tr;
+
 use super::style::{self, icon, BG, MUTED};
 use super::viewer::source_uv;
 use crate::analysis::Histogram;
@@ -54,13 +56,16 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let (burnt, blocked) = histogram.clipped();
     ui.horizontal(|ui| {
         let amount = |name: &str, v: f32, color: Color32| {
-            let text = format!("{name} {v:.1} %").replace('.', ",");
+            let mut text = format!("{name} {v:.1} %");
+            if crate::lang::french() {
+                text = text.replace('.', ",");
+            }
             RichText::new(text).size(11.0).color(if v >= 0.1 { color } else { MUTED })
         };
-        ui.label(amount("Bouché", blocked, Color32::from_rgb(110, 160, 255)));
-        ui.label(amount("Brûlé", burnt, Color32::from_rgb(240, 110, 100)));
+        ui.label(amount(tr("Shadows lost", "Bouché"), blocked, Color32::from_rgb(110, 160, 255)));
+        ui.label(amount(tr("Highlights lost", "Brûlé"), burnt, Color32::from_rgb(240, 110, 100)));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            if style::tool(ui, icon::WARNING, "Alerte sur l'image : rouge = brûlé, bleu = bouché (J)", app.display.clipping, true).clicked() {
+            if style::tool(ui, icon::WARNING, tr("Warning on the picture: red = blown highlights, blue = crushed shadows (J)", "Alerte sur l'image : rouge = brûlé, bleu = bouché (J)"), app.display.clipping, true).clicked() {
                 app.display.clipping = !app.display.clipping;
                 app.save_display();
             }
@@ -68,14 +73,14 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     });
     let targets = app.auto_targets().len();
     let text = match targets {
-        0 | 1 => format!("{}  Réglage auto", icon::MAGIC_WAND),
-        n => format!("{}  Réglage auto de {n} photos", icon::MAGIC_WAND),
+        0 | 1 => tf!("{}  Auto adjust", "{}  Réglage auto", icon::MAGIC_WAND),
+        n => tf!("{}  Auto adjust {n} photos", "{}  Réglage auto de {n} photos", icon::MAGIC_WAND),
     };
     let button = egui::Button::new(text).min_size(vec2(ui.available_width(), 28.0));
-    let why = if targets == 0 { "Sélectionnez une photo RAW" } else { "Branchez l'appareil en mode conversion RAW" };
+    let why = if targets == 0 { tr("Select a RAW photo", "Sélectionnez une photo RAW") } else { tr("Connect the camera in RAW conversion mode", "Branchez l'appareil en mode conversion RAW") };
     if ui
         .add_enabled(targets > 0 && app.camera.ready, button)
-        .on_hover_text("Corrige exposition, hautes lumières et ombres (⌘U)")
+        .on_hover_text(tr("Corrects exposure, highlights and shadows (⌘U)", "Corrige exposition, hautes lumières et ombres (⌘U)"))
         .on_disabled_hover_text(why)
         .clicked()
     {

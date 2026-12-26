@@ -1,5 +1,7 @@
 //! Le format des JPEG produits : qualité, taille, compression, informations.
 
+use crate::lang::tr;
+
 use image::{DynamicImage, RgbImage};
 use jpeg_encoder::{ColorType, Encoder, SamplingFactor};
 use serde::{Deserialize, Serialize};
@@ -57,9 +59,9 @@ impl Output {
     pub fn presets(&self) -> [(&'static str, Output); 3] {
         let base = Output { suffix: self.suffix.clone(), ..Default::default() };
         [
-            ("Qualité maximale", base.clone()),
-            ("Partage", Output { recompress: true, quality: 85, long_edge: Some(2560), chroma: Chroma::Quarter, progressive: true, ..base.clone() }),
-            ("E-mail (moins de 1 Mo)", Output { recompress: true, quality: 85, long_edge: Some(1600), max_mb: Some(1.0), chroma: Chroma::Quarter, ..base }),
+            (tr("Best quality", "Qualité maximale"), base.clone()),
+            (tr("Sharing", "Partage"), Output { recompress: true, quality: 85, long_edge: Some(2560), chroma: Chroma::Quarter, progressive: true, ..base.clone() }),
+            (tr("Email (under 1 MB)", "E-mail (moins de 1 Mo)"), Output { recompress: true, quality: 85, long_edge: Some(1600), max_mb: Some(1.0), chroma: Chroma::Quarter, ..base }),
         ]
     }
 
@@ -89,7 +91,7 @@ impl Output {
         let write = |rgb: &RgbImage, quality: u8| -> Result<Vec<u8>, String> {
             let (w, h) = (rgb.width(), rgb.height());
             let (Ok(w), Ok(h)) = (u16::try_from(w), u16::try_from(h)) else {
-                return Err("image trop grande pour un JPEG".into());
+                return Err(tr("picture too large for a JPEG", "image trop grande pour un JPEG").into());
             };
             let mut out = Vec::new();
             let mut encoder = Encoder::new(&mut out, quality);

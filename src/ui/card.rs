@@ -1,5 +1,7 @@
 //! La vue « Appareil photo » : la grille des photos de la carte et l'aperçu.
 
+use crate::lang::tr;
+
 use super::style::{self, icon, primary, ACCENT, BAD, CARD, MUTED, TEXT};
 use crate::app::App;
 use egui::{Align, Align2, Color32, FontId, Layout, Rect, RichText, Sense, Stroke, StrokeKind};
@@ -33,7 +35,7 @@ pub fn copy(app: &mut App) {
     }
     let folder = crate::shelf::default_folder();
     let _ = std::fs::create_dir_all(&folder);
-    if let Some(folder) = rfd::FileDialog::new().set_title("Dossier où copier les photos").set_directory(folder).pick_folder() {
+    if let Some(folder) = rfd::FileDialog::new().set_title(tr("Where to copy the photos", "Dossier où copier les photos")).set_directory(folder).pick_folder() {
         app.shelf.import(folder);
     }
 }
@@ -42,15 +44,15 @@ pub fn copy(app: &mut App) {
 pub fn side(app: &mut App, ui: &mut egui::Ui) {
     let n = app.shelf.selection.len();
     let text = match n {
-        0 | 1 => format!("{}  Copier sur l'ordinateur", icon::DOWNLOAD_SIMPLE),
-        _ => format!("{}  Copier {n} photos sur l'ordinateur", icon::DOWNLOAD_SIMPLE),
+        0 | 1 => tf!("{}  Copy to computer", "{}  Copier sur l'ordinateur", icon::DOWNLOAD_SIMPLE),
+        _ => tf!("{}  Copy {n} photos to computer", "{}  Copier {n} photos sur l'ordinateur", icon::DOWNLOAD_SIMPLE),
     };
     let button = primary(text).min_size(egui::vec2(ui.available_width(), 36.0));
     let ready = n > 0 && app.shelf.importing.is_none();
-    if ui.add_enabled(ready, button).on_hover_text("⌘I ou ⏎").on_disabled_hover_text("Cliquez sur une ou plusieurs photos").clicked() {
+    if ui.add_enabled(ready, button).on_hover_text(tr("⌘I or ⏎", "⌘I ou ⏎")).on_disabled_hover_text(tr("Click one or more photos", "Cliquez sur une ou plusieurs photos")).clicked() {
         copy(app);
     }
-    ui.label(RichText::new("Elles s'ouvrent ensuite pour être développées. Rien n'est modifié sur la carte.").color(MUTED).size(11.0));
+    ui.label(RichText::new(tr("They then open, ready to develop. Nothing is changed on the card.", "Elles s'ouvrent ensuite pour être développées. Rien n'est modifié sur la carte.")).color(MUTED).size(11.0));
     ui.add_space(12.0);
     if let Some(problem) = &app.shelf.problem {
         ui.label(RichText::new(problem).color(BAD));
@@ -74,7 +76,7 @@ pub fn side(app: &mut App, ui: &mut egui::Ui) {
             }
         }
         Some((id, Err(e))) if *id == current => {
-            ui.label(RichText::new(format!("Aperçu impossible : {e}")).color(MUTED));
+            ui.label(RichText::new(tf!("No preview: {e}", "Aperçu impossible : {e}")).color(MUTED));
         }
         _ => {
             ui.spinner();
@@ -85,14 +87,14 @@ pub fn side(app: &mut App, ui: &mut egui::Ui) {
 pub fn grid(app: &mut App, ui: &mut egui::Ui) {
     if app.shelf.files.is_empty() {
         if app.camera.card && app.shelf.listing < 100 {
-            notice(ui, "Lecture de la carte…", &format!("{} %", app.shelf.listing));
+            notice(ui, tr("Reading the card…", "Lecture de la carte…"), &format!("{} %", app.shelf.listing));
         } else if app.camera.card {
-            notice(ui, "Aucune photo sur la carte", "La carte ne contient ni RAF ni JPEG.");
+            notice(ui, tr("No photo on the card", "Aucune photo sur la carte"), tr("The card holds no RAF or JPEG file.", "La carte ne contient ni RAF ni JPEG."));
         } else {
             notice(
                 ui,
-                "La carte de l'appareil n'est pas visible",
-                "Sur l'appareil, choisissez le mode de connexion « USB CARD READER »,\npuis débranchez et rebranchez le câble.",
+                tr("The camera card is not visible", "La carte de l'appareil n'est pas visible"),
+                tr("On the camera, choose the “USB CARD READER” connection mode,\nthen unplug and plug the cable again.", "Sur l'appareil, choisissez le mode de connexion « USB CARD READER »,\npuis débranchez et rebranchez le câble."),
             );
         }
         return;
@@ -103,19 +105,19 @@ pub fn grid(app: &mut App, ui: &mut egui::Ui) {
         let n = shown.len();
         let s = app.shelf.selection.len();
         let plural = |n: usize| if n > 1 { "s" } else { "" };
-        ui.label(RichText::new(format!("{n} photo{} sur la carte · {s} sélectionnée{}", plural(n), plural(s))).strong());
+        ui.label(RichText::new(tf!("{n} photo{} on the card · {s} selected{:.0}", "{n} photo{} sur la carte · {s} sélectionnée{}", plural(n), plural(s))).strong());
         let mut raw_only = app.shelf.raw_only;
-        if ui.checkbox(&mut raw_only, "RAW uniquement").on_hover_text("R").changed() {
+        if ui.checkbox(&mut raw_only, tr("RAW only", "RAW uniquement")).on_hover_text("R").changed() {
             app.shelf.set_raw_only(raw_only);
         }
         if app.shelf.listing < 100 {
-            ui.label(RichText::new(format!("lecture {} %", app.shelf.listing)).color(MUTED));
+            ui.label(RichText::new(tf!("reading {}%", "lecture {} %", app.shelf.listing)).color(MUTED));
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            if style::tool(ui, icon::X, "Tout désélectionner (⌘D)", false, !app.shelf.selection.is_empty()).clicked() {
+            if style::tool(ui, icon::X, tr("Deselect all (⌘D)", "Tout désélectionner (⌘D)"), false, !app.shelf.selection.is_empty()).clicked() {
                 app.shelf.selection.clear();
             }
-            if style::tool(ui, icon::CHECKS, "Tout sélectionner (⌘A)", false, true).clicked() {
+            if style::tool(ui, icon::CHECKS, tr("Select all (⌘A)", "Tout sélectionner (⌘A)"), false, true).clicked() {
                 app.shelf.selection = shown.iter().map(|f| f.id).collect();
             }
                     });

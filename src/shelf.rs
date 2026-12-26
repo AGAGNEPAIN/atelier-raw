@@ -1,6 +1,8 @@
 //! La vue « Appareil photo » : ce qu'on sait des photos de la carte et les
 //! fils qui les lisent.
 
+use crate::lang::tr;
+
 use crate::app::App;
 use crate::camera::card::{self, Card, CardFile};
 use crate::raf;
@@ -99,7 +101,7 @@ impl Shelf {
                 let (mut copied, mut failed) = (Vec::new(), Vec::new());
                 let mut in_a_row = 0;
                 #[cfg(target_os = "macos")]
-                let _awake = crate::camera::icc::keep_awake("Copie des photos de l'appareil");
+                let _awake = crate::camera::icc::keep_awake(tr("Copying photos from the camera", "Copie des photos de l'appareil"));
                 for (done, file) in files.iter().enumerate() {
                     if stop.load(Ordering::Relaxed) {
                         break;
@@ -121,7 +123,7 @@ impl Shelf {
                             failed.push(format!("{} : {e}", file.name));
                             in_a_row += 1;
                             // Appareil bloqué ou débranché : ne pas attendre chaque photo.
-                            if e == card::STALLED || in_a_row == 3 {
+                            if e == card::stalled() || in_a_row == 3 {
                                 break;
                             }
                         }
@@ -270,12 +272,11 @@ impl App {
         }
         self.message = Some(match failed.first() {
             Some(e) => {
-                self.shelf.problem = Some(format!(
-                    "La copie s'est arrêtée : {n} photo{s} copiée{s}, {left} restante(s).\n{e}\nÉteignez puis rallumez l'appareil et relancez la copie : les photos déjà copiées seront passées."
+                self.shelf.problem = Some(tf!("The copy stopped: {n} photo{s} copied, {left} left.\n{e}\nTurn the camera off and on again, then restart the copy: photos already copied will be skipped.", "La copie s'est arrêtée : {n} photo{s} copiée{s}, {left} restante(s).\n{e}\nÉteignez puis rallumez l'appareil et relancez la copie : les photos déjà copiées seront passées."
                 ));
-                (format!("Copie interrompue : {n} copiée{s}, {left} restante(s)"), true)
+                (tf!("Copy interrupted: {n} copied, {left} left", "Copie interrompue : {n} copiée{s}, {left} restante(s)"), true)
             }
-            None => (format!("{n} photo{s} copiée{s} sur l'ordinateur"), false),
+            None => (tf!("{n} photo{s} copied to the computer", "{n} photo{s} copiée{s} sur l'ordinateur"), false),
         });
     }
 }

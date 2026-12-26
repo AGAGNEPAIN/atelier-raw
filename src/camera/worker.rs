@@ -1,5 +1,7 @@
 //! Le fil qui parle à l'appareil : une commande à la fois, sans bloquer la fenêtre.
 
+use crate::lang::tr;
+
 use super::fuji;
 use super::Transport;
 use crate::auto;
@@ -67,12 +69,12 @@ fn prepare<'a>(
     let fresh = cache.as_ref().is_some_and(|u| u.path == path && u.generation == generation);
     if !fresh {
         *cache = None;
-        let raf = std::fs::read(path).map_err(|e| format!("lecture impossible : {e}"))?;
+        let raf = std::fs::read(path).map_err(|e| tf!("can't read the file: {e}", "lecture impossible : {e}"))?;
         fuji::upload(t, &raf)?;
         let profile = fuji::shot_profile(t)?;
         *cache = Some(Uploaded { path: path.to_path_buf(), generation, profile });
     }
-    Ok(cache.as_ref().expect("RAF envoyé"))
+    Ok(cache.as_ref().expect(tr("RAF sent", "RAF envoyé")))
 }
 
 fn develop(
@@ -242,17 +244,17 @@ pub fn run(
             Request::WriteSlot { slot, recipe } => {
                 let result = fuji::write_slot(&t, slot, &recipe, |b| super::backups::save(b))
                     .map(|missing| match missing.is_empty() {
-                        true => format!("« {} » écrite dans C{slot}", recipe.name),
-                        false => format!("« {} » écrite dans C{slot}, sans : {} (absent de cet appareil)", recipe.name, missing.join(", ")),
+                        true => tf!("“{}” written to C{slot}", "« {} » écrite dans C{slot}", recipe.name),
+                        false => tf!("“{}” written to C{slot}, without: {} (not on this camera)", "« {} » écrite dans C{slot}, sans : {} (absent de cet appareil)", recipe.name, missing.join(", ")),
                     });
                 let _ = events.send(Event::SlotWritten(result));
                 let _ = events.send(Event::Slots(fuji::read_slots(&t)));
             }
             Request::RestoreSlot { slot } => {
                 let result = super::backups::latest(slot)
-                    .ok_or_else(|| format!("aucune sauvegarde de C{slot}"))
+                    .ok_or_else(|| tf!("no backup of C{slot}", "aucune sauvegarde de C{slot}"))
                     .and_then(|b| fuji::restore_slot(&t, &b))
-                    .map(|_| format!("Ancien réglage de C{slot} rétabli"));
+                    .map(|_| tf!("Previous C{slot} setting restored", "Ancien réglage de C{slot} rétabli"));
                 let _ = events.send(Event::SlotWritten(result));
                 let _ = events.send(Event::Slots(fuji::read_slots(&t)));
             }
