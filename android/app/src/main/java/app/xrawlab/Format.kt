@@ -76,6 +76,15 @@ fun FormatButton(model: Model, photo: Photo?, recipe: JSONObject, count: Int) {
     if (open) FormatSheet(model, photo, recipe, count) { open = false }
 }
 
+/** Le même réglage, en outil de la barre du bas : le poids sous l'icône. */
+@Composable
+fun FormatTool(model: Model, photo: Photo, recipe: JSONObject, count: Int) {
+    var open by remember { mutableStateOf(false) }
+    val weight = weights(model, photo, recipe, listOf(model.format()))?.firstOrNull()
+    ToolItem(R.drawable.compress, name(model, model.format()) + " · " + about(model, weight)) { open = true }
+    if (open) FormatSheet(model, photo, recipe, count) { open = false }
+}
+
 @Composable
 private fun Offer(title: String, detail: String, weight: String, selected: Boolean, choose: () -> Unit) {
     Card(

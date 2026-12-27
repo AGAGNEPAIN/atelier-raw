@@ -1,11 +1,15 @@
 package app.xrawlab
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -18,35 +22,37 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
-import androidx.compose.foundation.gestures.detectTransformGestures
-import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.rememberModalBottomSheetState
-import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.io.File
 import org.json.JSONObject
@@ -55,14 +61,14 @@ private data class Offer(val title: String, val detail: String, val recipe: JSON
 
 @Composable
 private fun OfferCard(offer: Offer, selected: Boolean, onClick: () -> Unit) {
-    Card(
-        Modifier.width(150.dp).height(64.dp).clickable(onClick = onClick),
-        border = if (selected) BorderStroke(2.dp, MaterialTheme.colorScheme.primary) else null,
+    val scheme = MaterialTheme.colorScheme
+    val fill by animateColorAsState(if (selected) scheme.primaryContainer else scheme.surfaceContainerHigh, label = "offer")
+    val text = if (selected) scheme.onPrimaryContainer else scheme.onSurface
+    Column(
+        Modifier.width(150.dp).height(64.dp).clip(RoundedCornerShape(16.dp)).background(fill).clickable(onClick = onClick).padding(horizontal = 12.dp, vertical = 8.dp),
     ) {
-        Column(Modifier.padding(horizontal = 10.dp, vertical = 6.dp)) {
-            Text(offer.title, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(offer.detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, lineHeight = 14.sp, overflow = TextOverflow.Ellipsis)
-        }
+        Text(offer.title, style = MaterialTheme.typography.labelLarge, color = text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(offer.detail, style = MaterialTheme.typography.bodySmall, color = text.copy(alpha = 0.7f), maxLines = 2, lineHeight = 14.sp, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -128,7 +134,7 @@ private fun Viewer(file: File?, photo: Photo, compare: (Boolean) -> Unit, modifi
                 )
             },
     ) {
-        Picture(file, Modifier.fillMaxSize().graphicsLayer(scaleX = zoom, scaleY = zoom, translationX = shift.x, translationY = shift.y), ContentScale.Fit)
+        Picture(file, Modifier.fillMaxSize().graphicsLayer(scaleX = zoom, scaleY = zoom, translationX = shift.x, translationY = shift.y), ContentScale.Fit, Color.Black)
         over()
         if (zoom > 1f) {
             Tag("%.1f×  ✕".format(zoom), Modifier.align(Alignment.TopEnd).clickable { zoom = 1f; shift = Offset.Zero })
@@ -146,7 +152,7 @@ private fun cropped(model: Model, picture: File?, crop: Crop?): File? {
 
 /** La photo en grand, les recettes dessous, un bouton pour enregistrer. */
 @Composable
-fun Develop(model: Model, state: Developing, adjust: (Editing) -> Unit) {
+fun Develop(model: Model, state: Developing, back: () -> Unit, adjust: (Editing) -> Unit) {
     val photo = state.photos[state.shown]
     val recipe = state.recipe
     val asShot = recipe.length() <= 1 && recipe.optString("name").isEmpty()
@@ -183,6 +189,16 @@ fun Develop(model: Model, state: Developing, adjust: (Editing) -> Unit) {
         model.library.map { Offer(it.recipe.optString("name"), it.summary, it.recipe) }
 
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
+        Row(Modifier.fillMaxWidth().padding(start = 4.dp, end = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = back) { Icon(painterResource(R.drawable.back), model.tr("Back", "Retour")) }
+            Text(photo.name, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Button(onClick = { model.export(state.photos, recipe) }, enabled = ready && model.busy == null) {
+                Text(
+                    if (state.photos.size == 1) model.tr("Save", "Enregistrer")
+                    else model.tr("Save ${state.photos.size}", "Enregistrer ${state.photos.size}"),
+                )
+            }
+        }
         Viewer(visible, photo, { comparing = it }, Modifier.fillMaxWidth().weight(1f)) {
             Tag(
                 when {
@@ -201,35 +217,27 @@ fun Develop(model: Model, state: Developing, adjust: (Editing) -> Unit) {
             LazyRow(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 itemsIndexed(state.photos) { index, other ->
                     val small by produceState<File?>(null, other) { value = model.picture(other, 480) }
-                    val outline = if (index == state.shown) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface
-                    Picture(cropped(model, small, model.crop(other)), Modifier.width(66.dp).aspectRatio(1.5f).border(2.dp, outline).clickable { state.shown = index }, ContentScale.Crop)
+                    val outline = if (index == state.shown) MaterialTheme.colorScheme.primary else Color.Transparent
+                    Picture(cropped(model, small, model.crop(other)), Modifier.width(66.dp).aspectRatio(1.5f).clip(RoundedCornerShape(8.dp)).border(2.dp, outline, RoundedCornerShape(8.dp)).clickable { state.shown = index }, ContentScale.Crop)
                 }
             }
         }
         LazyRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
             items(offers) { offer -> OfferCard(offer, offer.recipe.toString() == recipe.toString()) { state.recipe = offer.recipe } }
         }
-        Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                TextButton(onClick = { state.cropping = true }, enabled = shot != null) {
-                    Text(if (crop == null) model.tr("✂ Crop", "✂ Recadrer") else model.tr("✂ Cropped", "✂ Recadrée"))
-                }
-                FormatButton(model, photo, recipe, state.photos.size)
-            }
-            Button(onClick = { model.export(state.photos, recipe) }, Modifier.fillMaxWidth(), enabled = ready && model.busy == null) {
-                Text(
-                    if (state.photos.size == 1) model.tr("Save the JPEG", "Enregistrer le JPEG")
-                    else model.tr("Save ${state.photos.size} JPEG", "Enregistrer ${state.photos.size} JPEG"),
-                )
-            }
-            if (!ready) {
-                Text(
-                    model.tr("To develop: set the camera to USB RAW CONV./BACKUP RESTORE and plug it in again.", "Pour développer : mettez l'appareil en USB RAW CONV./BACKUP RESTORE et rebranchez-le."),
-                    Modifier.padding(top = 4.dp),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+        if (!ready) {
+            Text(
+                model.tr("To develop: set the camera to USB RAW CONV./BACKUP RESTORE and plug it in again.", "Pour développer : mettez l'appareil en USB RAW CONV./BACKUP RESTORE et rebranchez-le."),
+                Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        // La barre d'outils, comme dans l'éditeur de Google Photos.
+        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+            ToolItem(R.drawable.crop, if (crop == null) model.tr("Crop", "Recadrer") else model.tr("Cropped", "Recadrée"), active = crop != null, enabled = shot != null) { state.cropping = true }
+            ToolItem(R.drawable.tune, model.tr("Adjust", "Réglages")) { adjusting() }
+            FormatTool(model, photo, recipe, state.photos.size)
         }
     }
     taken?.let { if (details) ShotSheet(model, it, { adjusting() }) { details = false } }

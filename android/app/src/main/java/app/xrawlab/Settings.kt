@@ -3,17 +3,23 @@ package app.xrawlab
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
-import androidx.compose.material3.FilterChip
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -31,16 +37,29 @@ import org.json.JSONObject
 private data class Change(val kind: Kind, val tree: Uri?)
 
 @Composable
+private fun Section(title: String) =
+    Text(title, Modifier.padding(start = 16.dp, top = 20.dp, bottom = 4.dp), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+
+/** Une ligne de réglage : un titre, ce qu'il vaut dessous, et parfois une commande à droite. */
+@Composable
+private fun Line(title: String, detail: String?, modifier: Modifier = Modifier, control: @Composable () -> Unit = {}) {
+    Row(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge)
+            if (detail != null) Text(detail, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        control()
+    }
+}
+
+@Composable
 private fun Folder(model: Model, title: String, path: String, count: Int, choose: () -> Unit, standard: () -> Unit) {
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(14.dp)) {
-            Text(title, style = MaterialTheme.typography.titleSmall)
-            Text(path, color = MaterialTheme.colorScheme.primary)
-            Text(model.tr("$count file(s)", "$count fichier(s)"), style = MaterialTheme.typography.bodySmall)
-            Row {
-                TextButton(onClick = choose) { Text(model.tr("Change folder…", "Changer de dossier…")) }
-                TextButton(onClick = standard) { Text(model.tr("Default", "Par défaut")) }
-            }
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Line(title, "$path · " + model.tr("$count file(s)", "$count fichier(s)"), Modifier.clickable { open = true })
+        DropdownMenu(open, { open = false }) {
+            DropdownMenuItem({ Text(model.tr("Change folder…", "Changer de dossier…")) }, { open = false; choose() })
+            DropdownMenuItem({ Text(model.tr("Default folder", "Dossier par défaut")) }, { open = false; standard() })
         }
     }
 }
@@ -65,27 +84,28 @@ fun Settings(model: Model) {
         )
     }
 
-    Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+        Section(model.tr("Folders", "Dossiers"))
         Folder(model, model.tr("RAW files copied from the camera", "RAF copiés depuis l'appareil"), model.rawFolder, model.raws.size, { picking = Kind.RAW; picker.launch(null) }) { ask(Kind.RAW, null) }
         Folder(model, model.tr("Developed JPEG", "JPEG développés"), model.jpegFolder, model.jpegs.size, { picking = Kind.JPEG; picker.launch(null) }) { ask(Kind.JPEG, null) }
         Text(
             model.tr("These folders are visible in the Files app of the phone; the default ones also show in the gallery.", "Ces dossiers sont visibles dans l'application Fichiers du téléphone ; ceux par défaut apparaissent aussi dans la galerie."),
+            Modifier.padding(horizontal = 16.dp),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(14.dp)) {
-                Text(model.tr("JPEG format", "Format des JPEG"), style = MaterialTheme.typography.titleSmall)
-                FormatButton(model, model.raws.firstOrNull(), JSONObject().put("name", ""), 1)
-            }
-        }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(model.tr("Recipe name in the JPEG file name", "Nom de la recette dans le nom du JPEG"), Modifier.weight(1f))
-            Switch(model.nameWithRecipe, { model.chooseNameWithRecipe(it) })
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(!model.french, { model.chooseFrench(false) }, { Text("English") })
-            FilterChip(model.french, { model.chooseFrench(true) }, { Text("Français") })
+        Section("JPEG")
+        Line(model.tr("JPEG format", "Format des JPEG"), null)
+        Box(Modifier.padding(start = 4.dp)) { FormatButton(model, model.raws.firstOrNull(), JSONObject().put("name", ""), 1) }
+        Line(
+            model.tr("Recipe name in the file name", "Nom de la recette dans le fichier"),
+            model.tr("For example DSCF0001 - My recipe.jpg", "Par exemple DSCF0001 - Ma recette.jpg"),
+            Modifier.clickable { model.chooseNameWithRecipe(!model.nameWithRecipe) },
+        ) { Switch(model.nameWithRecipe, { model.chooseNameWithRecipe(it) }) }
+        Section(model.tr("Language", "Langue"))
+        SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+            SegmentedButton(!model.french, { model.chooseFrench(false) }, SegmentedButtonDefaults.itemShape(0, 2)) { Text("English") }
+            SegmentedButton(model.french, { model.chooseFrench(true) }, SegmentedButtonDefaults.itemShape(1, 2)) { Text("Français") }
         }
     }
 }

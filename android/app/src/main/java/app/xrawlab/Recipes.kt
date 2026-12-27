@@ -1,23 +1,30 @@
 package app.xrawlab
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -31,67 +38,70 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.zIndex
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import kotlin.math.roundToInt
 import org.json.JSONArray
 import org.json.JSONObject
 
 @Composable
-private fun Header(title: String, action: String, enabled: Boolean, onAction: () -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(title.uppercase(), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        TextButton(onClick = onAction, enabled = enabled) { Text(action) }
+private fun Header(title: String, action: String? = null, enabled: Boolean = true, onAction: () -> Unit = {}) {
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp).heightIn(min = 48.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
+        if (action != null) TextButton(onClick = onAction, enabled = enabled) { Text(action) }
     }
 }
 
 @Composable
-private fun RecipeCard(tag: String, name: String, summary: String, modifier: Modifier = Modifier, handle: Modifier? = null, onClick: () -> Unit) {
-    Card(modifier.fillMaxWidth().clickable(onClick = onClick)) {
-        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            if (tag.isNotEmpty()) Text(tag, color = MaterialTheme.colorScheme.primary)
-            Column(Modifier.weight(1f)) {
-                Text(name)
-                Text(summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            if (handle != null) Box(handle.size(40.dp), contentAlignment = Alignment.Center) {
-                Text("≡", style = MaterialTheme.typography.headlineSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
+private fun RecipeRow(tag: String?, name: String, summary: String, modifier: Modifier = Modifier, handle: Modifier? = null, held: Boolean = false, onClick: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val fill by animateColorAsState(if (held) scheme.surfaceContainerHighest else Color.Transparent, label = "held")
+    Row(
+        modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(fill).clickable(onClick = onClick).padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Box(Modifier.size(40.dp).clip(CircleShape).background(if (tag != null) scheme.primaryContainer else scheme.secondaryContainer), contentAlignment = Alignment.Center) {
+            if (tag != null) Text(tag, style = MaterialTheme.typography.labelLarge, color = scheme.onPrimaryContainer)
+            else Icon(painterResource(R.drawable.recipes), null, Modifier.size(20.dp), tint = scheme.onSecondaryContainer)
+        }
+        Column(Modifier.weight(1f)) {
+            Text(name, style = MaterialTheme.typography.bodyLarge)
+            Text(summary, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+        }
+        if (handle != null) Box(handle.size(48.dp), contentAlignment = Alignment.Center) {
+            Icon(painterResource(R.drawable.drag), null, tint = scheme.onSurfaceVariant)
         }
     }
 }
 
-/** C1 à C7, à réordonner en glissant la poignée d'une carte. */
+/** C1 à C7, à réordonner en glissant la poignée d'une ligne. */
 @Composable
 private fun CameraRecipes(model: Model, edit: (Editing) -> Unit) {
     var from by remember { mutableStateOf<Int?>(null) }
     var offset by remember { mutableStateOf(0f) }
     var height by remember { mutableStateOf(0) }
-    val spacing = with(LocalDensity.current) { 8.dp.toPx() }
     val count = model.slots.size
-    val step = height + spacing
-    fun target(start: Int) = (start + (offset / step).roundToInt()).coerceIn(0, maxOf(count - 1, 0))
+    fun target(start: Int) = (start + (offset / maxOf(height, 1)).roundToInt()).coerceIn(0, maxOf(count - 1, 0))
     val movable = model.camera?.convert == true && model.busy == null && count > 1
 
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (movable) Text(
-            model.tr("Drag ≡ to change the place of a recipe in the camera.", "Glissez ≡ pour changer une recette de place dans l'appareil."),
-            style = MaterialTheme.typography.bodySmall,
-        )
+    Column {
         model.slots.forEachIndexed { index, saved ->
             val start = from
-            // La carte tenue suit le doigt, les autres lui font de la place.
-            val shift = when {
-                start == null || height == 0 -> 0f
-                index == start -> offset
-                index in (start + 1)..target(start) -> -step
-                index in target(start)..<start -> step
+            // La ligne tenue suit le doigt, les autres lui font de la place en glissant.
+            val room = when {
+                start == null || index == start -> 0f
+                index in (start + 1)..target(start) -> -height.toFloat()
+                index in target(start)..<start -> height.toFloat()
                 else -> 0f
             }
+            val slide by animateFloatAsState(room, label = "room")
             val handle = Modifier.pointerInput(index, count, saved) {
                 detectVerticalDragGestures(
                     onDragStart = { from = index; offset = 0f },
@@ -106,10 +116,16 @@ private fun CameraRecipes(model: Model, edit: (Editing) -> Unit) {
                     offset += amount
                 }
             }
-            RecipeCard(
+            RecipeRow(
                 "C${saved.slot}", saved.recipe.optString("name"), saved.summary,
-                Modifier.zIndex(if (index == start) 1f else 0f).onSizeChanged { height = it.height }.graphicsLayer { translationY = shift },
-                handle.takeIf { movable },
+                Modifier.zIndex(if (index == start) 1f else 0f).onSizeChanged { height = it.height }.graphicsLayer {
+                    translationY = when {
+                        start == null -> 0f
+                        index == start -> offset
+                        else -> slide
+                    }
+                },
+                handle.takeIf { movable }, held = index == start,
             ) { edit(Editing(saved.recipe, slot = saved.slot)) }
         }
     }
@@ -117,26 +133,35 @@ private fun CameraRecipes(model: Model, edit: (Editing) -> Unit) {
 
 @Composable
 fun Recipes(model: Model, edit: (Editing) -> Unit) {
-    LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        item {
-            Text(model.tr("Tap a recipe to change it or send it to the camera.", "Touchez une recette pour la modifier ou l'envoyer dans l'appareil."), style = MaterialTheme.typography.bodySmall)
-        }
+    // De la place sous le bouton flottant.
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = 8.dp, end = 8.dp, bottom = 96.dp)) {
         item {
             Header(model.tr("In the camera", "Dans l'appareil"), model.tr("Read again", "Relire"), model.camera?.convert == true && model.busy == null) { model.refreshSlots() }
         }
         if (model.slots.isEmpty()) {
             item {
-                Text(model.tr("Connect the camera in “USB RAW CONV./BACKUP RESTORE” mode to see C1 to C7.", "Branchez l'appareil en mode « USB RAW CONV./BACKUP RESTORE » pour voir C1 à C7."))
+                Text(
+                    model.tr("Connect the camera in “USB RAW CONV./BACKUP RESTORE” mode to see C1 to C7.", "Branchez l'appareil en mode « USB RAW CONV./BACKUP RESTORE » pour voir C1 à C7."),
+                    Modifier.padding(horizontal = 16.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
         item { CameraRecipes(model, edit) }
-        item {
-            Header(model.tr("My recipes", "Mes recettes"), model.tr("New", "Nouvelle"), true) {
-                edit(Editing(JSONObject().put("name", "").put("film", 1)))
+        item { Header(model.tr("My recipes", "Mes recettes")) }
+        if (model.library.isEmpty()) {
+            item {
+                Text(
+                    model.tr("Your saved recipes will appear here.", "Vos recettes enregistrées apparaîtront ici."),
+                    Modifier.padding(horizontal = 16.dp),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
         itemsIndexed(model.library) { index, saved ->
-            RecipeCard("", saved.recipe.optString("name"), saved.summary) { edit(Editing(saved.recipe, index = index)) }
+            RecipeRow(null, saved.recipe.optString("name"), saved.summary, Modifier.animateItem()) { edit(Editing(saved.recipe, index = index)) }
         }
     }
 }

@@ -14,8 +14,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -30,12 +31,15 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.withTransform
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
@@ -140,7 +144,6 @@ fun CropScreen(model: Model, source: File?, initial: Crop, done: (Crop?) -> Unit
     var ratio by remember { mutableStateOf<Float?>(null) }
     var vertical by remember { mutableStateOf(false) }
     var canvas by remember { mutableStateOf(IntSize.Zero) }
-    val accent = MaterialTheme.colorScheme.primary
 
     fun natural() = bitmap?.let { oriented(it.width.toFloat(), it.height.toFloat(), crop) } ?: Size(3f, 2f)
     fun aspect() = natural().let { it.width / it.height }
@@ -232,10 +235,11 @@ fun CropScreen(model: Model, source: File?, initial: Crop, done: (Crop?) -> Unit
                 drawLine(thin, Offset(left + width * i / 3, top), Offset(left + width * i / 3, bottom))
                 drawLine(thin, Offset(left, top + height * i / 3), Offset(right, top + height * i / 3))
             }
-            for (x in listOf(left, left + width / 2, right)) {
-                for (y in listOf(top, top + height / 2, bottom)) {
-                    if (x != left + width / 2 || y != top + height / 2) drawCircle(accent, 7.dp.toPx(), Offset(x, y))
-                }
+            val arm = min(22.dp.toPx(), min(width, height) / 3)
+            val thick = 4.dp.toPx()
+            for ((corner, dx, dy) in listOf(Triple(Offset(left, top), 1, 1), Triple(Offset(right, top), -1, 1), Triple(Offset(left, bottom), 1, -1), Triple(Offset(right, bottom), -1, -1))) {
+                drawLine(Color.White, corner, corner + Offset(arm * dx, 0f), thick, StrokeCap.Round)
+                drawLine(Color.White, corner, corner + Offset(0f, arm * dy), thick, StrokeCap.Round)
             }
         }
 
@@ -252,8 +256,8 @@ fun CropScreen(model: Model, source: File?, initial: Crop, done: (Crop?) -> Unit
                 vertical = !vertical
                 ratio?.let { choose(1 / it) }
             }, { Text("Vertical") })
-            OutlinedButton(onClick = { turn(3) }) { Text("↺ 90°") }
-            OutlinedButton(onClick = { turn(1) }) { Text("↻ 90°") }
+            IconButton(onClick = { turn(3) }) { Icon(painterResource(R.drawable.rotate), model.tr("Turn left", "Tourner à gauche"), Modifier.graphicsLayer(scaleX = -1f)) }
+            IconButton(onClick = { turn(1) }) { Icon(painterResource(R.drawable.rotate), model.tr("Turn right", "Tourner à droite")) }
             TextButton(onClick = { crop = Crop(); ratio = null }) { Text(model.tr("Reset", "Réinitialiser")) }
         }
         Column(Modifier.padding(horizontal = 16.dp)) {
@@ -273,7 +277,7 @@ fun CropScreen(model: Model, source: File?, initial: Crop, done: (Crop?) -> Unit
             }, valueRange = -45f..45f)
         }
         Row(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { done(null) }, Modifier.weight(1f)) { Text(model.tr("Cancel", "Annuler")) }
+            TextButton(onClick = { done(null) }, Modifier.weight(1f)) { Text(model.tr("Cancel", "Annuler")) }
             Button(onClick = { done(crop) }, Modifier.weight(1f), enabled = bitmap != null) { Text(model.tr("Apply", "Valider")) }
         }
     }
