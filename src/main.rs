@@ -10,6 +10,8 @@ mod camera;
 mod edit;
 mod folder;
 mod history;
+#[cfg(target_os = "macos")]
+mod menu;
 mod output;
 mod previews;
 mod raf;

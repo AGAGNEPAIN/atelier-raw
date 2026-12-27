@@ -82,6 +82,11 @@ impl Updater {
     }
 }
 
+/// Vrai si l'application tourne depuis un « .app », même en lecture seule.
+pub fn packaged() -> bool {
+    std::env::current_exe().is_ok_and(|exe| exe.ancestors().any(|p| p.extension().is_some_and(|e| e == "app")))
+}
+
 /// L'application en cours, si elle tourne depuis un « .app » que l'on peut
 /// remplacer (pas depuis la copie en lecture seule que macOS crée pour une
 /// application jamais déplacée).

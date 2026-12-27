@@ -186,6 +186,8 @@ pub struct App {
     /// La fenêtre des raccourcis est ouverte.
     pub help: bool,
     pub updater: crate::update::Updater,
+    #[cfg(target_os = "macos")]
+    menu: Option<crate::menu::UpdateItem>,
     /// Section des réglages à ouvrir ou replier au prochain dessin.
     pub toggle_section: Option<usize>,
     /// Placer le curseur dans le nom de la recette au prochain dessin.
@@ -426,6 +428,8 @@ impl App {
             focus: false,
             help: false,
             updater: Default::default(),
+            #[cfg(target_os = "macos")]
+            menu: None,
             toggle_section: None,
             name_recipe: false,
             export_dialog: options.export,
@@ -452,9 +456,15 @@ impl App {
             options,
         };
         crate::lang::set_french(app.display.french);
-        // Une construction de développement ne se met pas à jour toute seule.
-        if app.options.screenshot.is_none() && crate::update::bundle().is_some() {
-            app.updater.check(&cc.egui_ctx, true);
+        if app.options.screenshot.is_none() {
+            #[cfg(target_os = "macos")]
+            {
+                app.menu = crate::menu::UpdateItem::install(&cc.egui_ctx);
+            }
+            // Une construction de développement n'annonce pas de mise à jour.
+            if crate::update::packaged() {
+                app.updater.check(&cc.egui_ctx, true);
+            }
         }
         #[cfg(target_os = "macos")]
         app.shelf.start(&cc.egui_ctx, crate::camera::icc::IccCard);
@@ -479,6 +489,10 @@ impl App {
         // Les messages déjà composés restent dans l'ancienne langue.
         self.message = None;
         self.shelf.problem = None;
+        #[cfg(target_os = "macos")]
+        if let Some(menu) = &self.menu {
+            menu.retitle();
+        }
         self.save_display();
     }
 
@@ -1420,6 +1434,10 @@ impl App {
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
+        #[cfg(target_os = "macos")]
+        if self.menu.as_ref().is_some_and(|m| m.asked()) {
+            self.updater.check(&ctx, false);
+        }
         self.poll_camera();
         self.poll_events(&ctx);
         self.poll_card(&ctx);

@@ -70,7 +70,7 @@ ready-made preset. Existing files are never overwritten.
 - **Histogram** with a warning for blown highlights and crushed shadows.
 - **Camera card view**: browse the photos on the card and copy them to your Mac.
 - **Undo and redo**, and your edits are still there after you quit.
-- **Updates from the app**: it tells you when a new version is out and installs it in one click.
+- **Updates from the app**: an **Update** button appears in the top bar when a new version is out. You can also choose **Check for Updates…** in the app menu.
 - **English or French**: the app starts in English; switch with the **EN / FR** button or `⌘L`.
 - A **keyboard shortcut** for every action (press **H** to see them all).
 
