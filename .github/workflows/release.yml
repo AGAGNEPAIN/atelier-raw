@@ -73,6 +73,8 @@ jobs:
           KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
         run: |
           if [ -n "$KEYSTORE" ]; then
+            # Sur ces machines, Gradle cherche la clé ailleurs si on ne dit rien.
+            echo "ANDROID_USER_HOME=$HOME/.android" >> "$GITHUB_ENV"
             mkdir -p "$HOME/.android"
             echo "$KEYSTORE" | base64 -d > "$HOME/.android/debug.keystore"
             echo "signed=true" >> "$GITHUB_OUTPUT"
@@ -81,11 +83,19 @@ jobs:
           fi
 
       - name: APK
+        env:
+          SIGNED: ${{ steps.key.outputs.signed }}
         run: |
           sh android/build.sh release
           mkdir dist
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
           cp android/app/build/outputs/apk/release/app-release.apk "dist/X-Raw-Lab-$version-android.apk"
+          # Un APK signé d'une autre clé ne doit jamais être publié.
+          if [ "$SIGNED" = true ]; then
+            key=$(keytool -exportcert -keystore "$HOME/.android/debug.keystore" -alias androiddebugkey -storepass android | sha256sum | cut -d' ' -f1)
+            tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+            "$tools/apksigner" verify --print-certs dist/*.apk | grep -q "SHA-256 digest: $key"
+          fi
 
       - uses: actions/upload-artifact@v7
         with:
