@@ -69,6 +69,7 @@ data class Editing(
 class Developing(val photos: List<Photo>) {
     var shown by mutableIntStateOf(0)
     var recipe by mutableStateOf(JSONObject().put("name", ""))
+    var cropping by mutableStateOf(false)
 }
 
 /** Comment brancher l'appareil, pour chaque usage. */
@@ -123,6 +124,7 @@ fun XRawLab(model: Model) {
         fun back() {
             when {
                 editing != null -> editing = null
+                developing?.cropping == true -> developing?.cropping = false
                 developing != null -> developing = null
                 else -> importing = false
             }

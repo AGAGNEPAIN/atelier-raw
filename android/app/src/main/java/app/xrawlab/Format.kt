@@ -54,7 +54,8 @@ private fun name(model: Model, format: JSONObject) =
 @Composable
 private fun weights(model: Model, photo: Photo?, recipe: JSONObject, formats: List<JSONObject>): List<Weight>? {
     val developed = photo?.let { model.previews[model.key(it, recipe)] }
-    val found by produceState<List<Weight>?>(null, photo, recipe.toString(), formats.toString(), developed) {
+    val crop = photo?.let { model.crop(it) }
+    val found by produceState<List<Weight>?>(null, photo, recipe.toString(), formats.toString(), developed, crop) {
         // Laisse le curseur se poser avant de calculer.
         delay(200)
         value = photo?.let { model.estimate(it, recipe, formats) }

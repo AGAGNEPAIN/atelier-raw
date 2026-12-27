@@ -62,30 +62,50 @@ fn taken(info: raf::Info) -> Value {
     })
 }
 
+/// Le recadrage demandé ; aucun par défaut.
+fn edit_of(request: &Value) -> Result<Edit, String> {
+    match &request["edit"] {
+        Value::Null => Ok(Edit::default()),
+        edit => serde_json::from_value(edit.clone()).map_err(|e| e.to_string()),
+    }
+}
+
+/// L'image redressée et recadrée.
+fn edited(image: image::DynamicImage, edit: &Edit) -> image::DynamicImage {
+    edit::crop(&edit::rotate(image, edit), edit.frame)
+}
+
 /// Le poids et la taille probables du JPEG dans chaque format. `sample` est un
 /// rendu plus petit de la même photo (aperçu développé, ou image intégrée au
 /// RAF) : il est réellement compressé, puis rapporté à la taille `full`.
-fn estimate(sample: &[u8], full: (u32, u32), formats: &[Output]) -> Result<Vec<Value>, String> {
-    let image = raf::decode_upright(sample)?;
-    let seen = image.width().max(image.height()).max(1);
-    let (long, short) = (full.0.max(full.1), full.0.min(full.1));
+fn estimate(sample: &[u8], full: (u32, u32), formats: &[Output], edit: &Edit) -> Result<Vec<Value>, String> {
+    let whole = raf::decode_upright(sample)?;
+    let seen = whole.width().max(whole.height()).max(1);
+    // De l'échantillon aux dimensions de l'appareil.
+    let scale = full.0.max(full.1) as f64 / seen as f64;
+    let density = sample.len() as f64 / (whole.width() as f64 * whole.height() as f64);
+    let image = edited(whole, edit);
+    let (width, height) = ((image.width() as f64 * scale).round() as u32, (image.height() as f64 * scale).round() as u32);
+    let (long, short) = (width.max(height), width.min(height));
+    let shown = image.width().max(image.height());
     // Le fichier de l'appareil comprime un peu moins que ces rendus réduits :
     // facteurs relevés sur un X-T4.
     let richer = if seen < 3500 { 1.25 } else { 1.45 };
-    let camera = sample.len() as f64 / (image.width() as f64 * image.height() as f64) * (long as f64 * short as f64) * richer;
+    let camera = density * (long as f64 * short as f64) * richer;
     formats
         .iter()
         .map(|format| {
             let edge = format.long_edge.map_or(long, |e| e.min(long));
             let other = (short as f64 * edge as f64 / long as f64).round() as u32;
-            let bytes = if format.keeps(camera as usize, long, short) {
+            // Une image recadrée est toujours réécrite.
+            let bytes = if edit.is_identity() && format.keeps(camera as usize, long, short) {
                 camera
             } else {
                 // Sans la limite de poids : elle ne fait que plafonner le résultat.
                 let free = Output { max_mb: None, ..format.clone() };
                 let mut bytes = free.encode(&image, &[])?.len() as f64;
-                if edge > seen {
-                    bytes *= (edge as f64 / seen as f64).powi(2);
+                if edge > shown {
+                    bytes *= (edge as f64 / shown as f64).powi(2);
                 }
                 if format.metadata {
                     bytes += 60_000.0;
@@ -99,12 +119,12 @@ fn estimate(sample: &[u8], full: (u32, u32), formats: &[Output]) -> Result<Vec<V
 }
 
 /// Écrit le JPEG de l'appareil au format demandé, avec les règles du Mac.
-fn write_as(jpeg: &[u8], output: &Output, out: &Path) -> Result<(), String> {
+fn write_as(jpeg: &[u8], edit: &Edit, output: &Output, out: &Path) -> Result<(), String> {
     let io = |e: std::io::Error| tf!("can't write the file: {e}", "écriture impossible : {e}");
     let folder = out.with_extension("export");
     let _ = std::fs::remove_dir_all(&folder);
     std::fs::create_dir_all(&folder).map_err(io)?;
-    let written = edit::write_export(jpeg, Path::new("photo.RAF"), &folder, &Edit::default(), output)?;
+    let written = edit::write_export(jpeg, Path::new("photo.RAF"), &folder, edit, output)?;
     std::fs::rename(written, out).map_err(io)?;
     std::fs::remove_dir(&folder).map_err(io)
 }
@@ -163,7 +183,14 @@ pub fn handle(pipe: Option<&dyn Pipe>, request: &str) -> Result<Value, String> {
             let sample = raf::jpeg_bytes(Path::new(text(&request, "sample")?))?;
             let formats: Vec<Output> = serde_json::from_value(request["formats"].clone()).map_err(|e| e.to_string())?;
             let full = (number(&request, "width") as u32, number(&request, "height") as u32);
-            Ok(Value::Array(estimate(&sample, full, &formats)?))
+            Ok(Value::Array(estimate(&sample, full, &formats, &edit_of(&request)?)?))
+        }
+        // Une image recadrée, pour l'afficher telle qu'elle sera enregistrée.
+        "crop" => {
+            let jpeg = std::fs::read(text(&request, "picture")?).map_err(|e| e.to_string())?;
+            let image = edited(raf::decode_upright(&jpeg)?, &edit_of(&request)?);
+            image.to_rgb8().save(text(&request, "out")?).map_err(|e| e.to_string())?;
+            Ok(Value::Null)
         }
         "shot" => Ok(taken(raf::info(&raf::jpeg_bytes(Path::new(text(&request, "raf")?))?))),
         cmd => {
@@ -252,7 +279,7 @@ fn camera(cmd: &str, request: &Value, t: &Ptp, uploaded: &mut Option<(PathBuf, V
             let size = image::ImageReader::new(std::io::Cursor::new(&jpeg)).with_guessed_format().ok().and_then(|r| r.into_dimensions().ok());
             match &request["output"] {
                 Value::Null => std::fs::write(out, jpeg).map_err(|e| tf!("can't write the file: {e}", "écriture impossible : {e}"))?,
-                output => write_as(&jpeg, &serde_json::from_value(output.clone()).map_err(|e| e.to_string())?, out)?,
+                output => write_as(&jpeg, &edit_of(request)?, &serde_json::from_value(output.clone()).map_err(|e| e.to_string())?, out)?,
             }
             Ok(size.map_or(Value::Null, |(width, height)| json!({ "width": width, "height": height })))
         }
@@ -272,9 +299,24 @@ mod tests {
         let best = Output::default();
         let small = Output { recompress: true, quality: 80, long_edge: Some(300), ..best.clone() };
         let light = Output { max_mb: Some(0.001), ..small.clone() };
-        let found = estimate(&sample, (6000, 4000), &[best, small, light]).unwrap();
+        let found = estimate(&sample, (6000, 4000), &[best.clone(), small, light], &Edit::default()).unwrap();
         let bytes: Vec<u64> = found.iter().map(|f| f["bytes"].as_u64().unwrap()).collect();
         assert!(bytes[0] > bytes[1] && bytes[2] <= 950, "{bytes:?}");
         assert_eq!((found[0]["width"].as_u64(), found[1]["height"].as_u64()), (Some(6000), Some(200)));
+    }
+
+    #[test]
+    fn a_crop_applies_to_the_saved_file_and_its_estimate() {
+        let mut jpeg = Vec::new();
+        image::codecs::jpeg::JpegEncoder::new(&mut jpeg).encode_image(&image::RgbImage::new(600, 400)).unwrap();
+        // Le même format que celui envoyé par Crop.kt.
+        let request = json!({ "edit": { "quarters": 1, "angle": 0.0, "frame": { "x": 0.0, "y": 0.0, "w": 1.0, "h": 0.5 } } });
+        let edit = edit_of(&request).unwrap();
+        let out = std::env::temp_dir().join(format!("xrawcore-crop-{}.jpg", std::process::id()));
+        write_as(&jpeg, &edit, &Output::default(), &out).unwrap();
+        assert_eq!(image::image_dimensions(&out).unwrap(), (400, 300));
+        std::fs::remove_file(out).unwrap();
+        let found = estimate(&jpeg, (6000, 4000), &[Output::default()], &edit).unwrap();
+        assert_eq!((found[0]["width"].as_u64(), found[0]["height"].as_u64()), (Some(4000), Some(3000)));
     }
 }

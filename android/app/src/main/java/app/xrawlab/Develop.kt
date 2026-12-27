@@ -22,6 +22,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -135,6 +136,14 @@ private fun Viewer(file: File?, photo: Photo, compare: (Boolean) -> Unit, modifi
     }
 }
 
+/** La photo telle qu'elle sera enregistrée ; l'entière tant que le calcul n'est pas fini. */
+@Composable
+private fun cropped(model: Model, picture: File?, crop: Crop?): File? {
+    if (picture == null || crop == null) return picture
+    val cut by produceState<File?>(null, picture, crop) { value = model.cut(picture, crop) }
+    return cut ?: picture
+}
+
 /** La photo en grand, les recettes dessous, un bouton pour enregistrer. */
 @Composable
 fun Develop(model: Model, state: Developing, adjust: (Editing) -> Unit) {
@@ -148,6 +157,16 @@ fun Develop(model: Model, state: Developing, adjust: (Editing) -> Unit) {
     var details by remember { mutableStateOf(false) }
     val taken by produceState<Shot?>(null, photo, model.french, model.slots.toList(), model.library.toList()) { value = model.shot(photo) }
     fun adjusting() = adjust(Editing(recipe, apply = { state.recipe = it }, shot = taken?.recipe))
+
+    val crop = model.crop(photo)
+    if (state.cropping) {
+        CropScreen(model, developed ?: shot, crop ?: Crop()) { chosen ->
+            chosen?.let { model.chooseCrop(photo, it) }
+            state.cropping = false
+        }
+        return
+    }
+    val visible = cropped(model, if (comparing) shot else developed ?: shot, crop)
 
     // Choisir une recette suffit : l'aperçu se fait seul.
     LaunchedEffect(photo, recipe, ready) {
@@ -164,7 +183,7 @@ fun Develop(model: Model, state: Developing, adjust: (Editing) -> Unit) {
         model.library.map { Offer(it.recipe.optString("name"), it.summary, it.recipe) }
 
     Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
-        Viewer(if (comparing) shot else developed ?: shot, photo, { comparing = it }, Modifier.fillMaxWidth().weight(1f)) {
+        Viewer(visible, photo, { comparing = it }, Modifier.fillMaxWidth().weight(1f)) {
             Tag(
                 when {
                     comparing || asShot -> model.tr("Original", "Original")
@@ -183,7 +202,7 @@ fun Develop(model: Model, state: Developing, adjust: (Editing) -> Unit) {
                 itemsIndexed(state.photos) { index, other ->
                     val small by produceState<File?>(null, other) { value = model.picture(other, 480) }
                     val outline = if (index == state.shown) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surface
-                    Picture(small, Modifier.width(66.dp).aspectRatio(1.5f).border(2.dp, outline).clickable { state.shown = index }, ContentScale.Crop)
+                    Picture(cropped(model, small, model.crop(other)), Modifier.width(66.dp).aspectRatio(1.5f).border(2.dp, outline).clickable { state.shown = index }, ContentScale.Crop)
                 }
             }
         }
@@ -191,7 +210,12 @@ fun Develop(model: Model, state: Developing, adjust: (Editing) -> Unit) {
             items(offers) { offer -> OfferCard(offer, offer.recipe.toString() == recipe.toString()) { state.recipe = offer.recipe } }
         }
         Column(Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            FormatButton(model, photo, recipe, state.photos.size)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                TextButton(onClick = { state.cropping = true }, enabled = shot != null) {
+                    Text(if (crop == null) model.tr("✂ Crop", "✂ Recadrer") else model.tr("✂ Cropped", "✂ Recadrée"))
+                }
+                FormatButton(model, photo, recipe, state.photos.size)
+            }
             Button(onClick = { model.export(state.photos, recipe) }, Modifier.fillMaxWidth(), enabled = ready && model.busy == null) {
                 Text(
                     if (state.photos.size == 1) model.tr("Save the JPEG", "Enregistrer le JPEG")

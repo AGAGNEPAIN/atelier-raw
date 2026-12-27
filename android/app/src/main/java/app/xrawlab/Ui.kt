@@ -32,7 +32,7 @@ import androidx.compose.ui.unit.dp
 import java.io.File
 
 /** Le JPEG développé par l'appareil note son sens sans tourner ses pixels. */
-private fun upright(file: File): ImageBitmap? {
+fun upright(file: File): ImageBitmap? {
     val bitmap = BitmapFactory.decodeFile(file.absolutePath) ?: return null
     val turn = when (ExifInterface(file.absolutePath).getAttributeInt(ExifInterface.TAG_ORIENTATION, 1)) {
         ExifInterface.ORIENTATION_ROTATE_180 -> 180f

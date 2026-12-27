@@ -101,6 +101,44 @@ class Model(app: Application) : AndroidViewModel(app) {
     val jpegs = mutableStateListOf<Photo>()
     val previews = mutableStateMapOf<String, File>()
 
+    /** Les recadrages, par photo ; gardés d'un lancement à l'autre. */
+    private val crops = mutableStateMapOf<String, Crop>().apply {
+        runCatching {
+            val saved = JSONObject(settings.getString("crops", "{}")!!)
+            saved.keys().forEach { put(it, Crop.from(saved.getJSONObject(it))) }
+        }
+    }
+
+    fun crop(photo: Photo) = crops[photo.uri.toString()]
+
+    fun chooseCrop(photo: Photo, crop: Crop) {
+        if (crop.untouched) crops.remove(photo.uri.toString()) else crops[photo.uri.toString()] = crop
+        val saved = JSONObject()
+        crops.forEach { (uri, value) -> saved.put(uri, value.json()) }
+        settings.edit().putString("crops", saved.toString()).apply()
+    }
+
+    /** `picture` recadrée, pour l'affichage ; le même calcul que pour le JPEG enregistré. */
+    suspend fun cut(picture: File, crop: Crop): File? = withContext(thumbnails) {
+        val out = File(context.cacheDir, "cut-${"${picture.absolutePath}|${picture.lastModified()}|$crop".hashCode()}.jpg")
+        if (!out.exists()) {
+            runCatching {
+                val part = File.createTempFile("part", ".jpg", context.cacheDir)
+                try {
+                    Core.ask("crop") {
+                        put("picture", picture.absolutePath)
+                        put("edit", crop.json())
+                        put("out", part.absolutePath)
+                    }
+                    part.renameTo(out)
+                } finally {
+                    part.delete()
+                }
+            }
+        }
+        out.takeIf { it.exists() }
+    }
+
     fun tr(en: String, fr: String) = if (french) fr else en
 
     private val receiver = object : BroadcastReceiver() {
@@ -170,6 +208,7 @@ class Model(app: Application) : AndroidViewModel(app) {
     /** À partir de l'aperçu développé s'il existe, sinon de l'image de prise de vue. */
     suspend fun estimate(photo: Photo, recipe: JSONObject, formats: List<JSONObject>): List<Weight>? {
         val developed = previews[key(photo, recipe)]
+        val crop = crop(photo)
         return withContext(thumbnails) {
             runCatching {
                 val head = File.createTempFile("head", ".raf", context.cacheDir)
@@ -180,6 +219,7 @@ class Model(app: Application) : AndroidViewModel(app) {
                         put("width", fullWidth)
                         put("height", fullHeight)
                         put("formats", JSONArray(formats))
+                        crop?.let { put("edit", it.json()) }
                     } as JSONArray
                     found.objects().map { Weight(it.getLong("bytes"), it.getInt("width"), it.getInt("height")) }
                 } finally {
@@ -545,7 +585,11 @@ class Model(app: Application) : AndroidViewModel(app) {
             put("raf", whole(photo).absolutePath)
             put("recipe", recipe)
             put("full", full)
-            format?.let { put("output", it) }
+            // Le recadrage ne concerne que le JPEG enregistré : l'aperçu reste entier.
+            format?.let {
+                put("output", it)
+                crop(photo)?.let { crop -> put("edit", crop.json()) }
+            }
             put("out", out.absolutePath)
         } as? JSONObject
         if (full && size != null) {
