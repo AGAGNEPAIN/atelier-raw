@@ -2,7 +2,7 @@
   <img src="docs/icon.png" width="112" alt="">
 </p>
 
-<h1 align="center">Atelier RAW</h1>
+<h1 align="center">X Raw Lab</h1>
 
 <p align="center">
   Develop your Fujifilm RAW photos on your Mac, using your camera's own image engine.<br>
@@ -13,13 +13,13 @@
   macOS 12+ · Apple Silicon · English and French
 </p>
 
-![Atelier RAW with a photo developed by the camera](docs/hero.jpg)
+![X Raw Lab with a photo developed by the camera](docs/hero.jpg)
 
 <sub>All screenshots use computer-drawn demo pictures.</sub>
 
 ## How it works
 
-Plug your camera into your Mac with a USB cable. Atelier RAW sends the RAW file to
+Plug your camera into your Mac with a USB cable. X Raw Lab sends the RAW file to
 the camera, the camera develops it with the settings you picked, and the finished
 JPEG comes back to your Mac. The colours and grain are the real ones from your
 camera, not an imitation.
@@ -76,7 +76,7 @@ ready-made preset. Existing files are never overwritten.
 ## Install
 
 1. Download the zip from the latest [release](../../releases/latest), open it and
-   drag **Atelier RAW** into your **Applications** folder.
+   drag **X Raw Lab** into your **Applications** folder.
 2. The app is not notarized by Apple, so macOS blocks it the first time. Open
    **System Settings → Privacy & Security**, then click **Open Anyway**.
 
@@ -113,7 +113,7 @@ You need [Rust](https://rustup.rs).
 
 ```sh
 cargo test
-sh packaging/build-app.sh   # creates dist/Atelier RAW.app and its zip
+sh packaging/build-app.sh   # creates dist/X Raw Lab.app and its zip
 ```
 
 To publish a version, update `version` in `Cargo.toml`, commit, then push a

@@ -1,4 +1,4 @@
-//! Atelier RAW : développement de RAW Fujifilm par l'appareil branché,
+//! X Raw Lab : développement de RAW Fujifilm par l'appareil branché,
 //! avec recettes, traitement par lot et recadrage.
 
 #[macro_use]
@@ -63,9 +63,12 @@ fn main() -> eframe::Result {
     }
 
     let quiet = options.screenshot.is_some();
+    if !quiet {
+        recipe::adopt_old_data();
+    }
     let mut native = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_title("Atelier RAW")
+            .with_title("X Raw Lab")
             .with_inner_size([1360.0, 860.0])
             .with_min_inner_size([1000.0, 640.0])
             .with_active(!quiet)
@@ -85,7 +88,7 @@ fn main() -> eframe::Result {
         native.viewport = native.viewport.with_window_level(egui::WindowLevel::AlwaysOnBottom);
     }
 
-    eframe::run_native("Atelier RAW", native, Box::new(move |cc| Ok(Box::new(app::App::new(cc, options)))))
+    eframe::run_native("X Raw Lab", native, Box::new(move |cc| Ok(Box::new(app::App::new(cc, options)))))
 }
 
 /// Vérifie la connexion avec l'appareil, sans fenêtre : liste les recettes et,
@@ -144,7 +147,7 @@ fn diagnostic(raf: Option<PathBuf>) {
                 if let Ok(img) = image::load_from_memory(&jpeg) {
                     println!("Preview: {} × {} pixels, {} bytes", img.width(), img.height(), jpeg.len());
                 }
-                let out = std::env::temp_dir().join("atelier-diagnostic.jpg");
+                let out = std::env::temp_dir().join("xrawlab-diagnostic.jpg");
                 std::fs::write(&out, jpeg).map_err(|e| e.to_string())?;
                 Ok(out)
             };
@@ -238,7 +241,7 @@ fn card_check(status: &camera::icc::Shared) {
     let raws: Vec<_> = files.iter().filter(|f| raf::is_raf(std::path::Path::new(&f.name))).collect();
     println!("Card: {} photos, {} RAW", files.len(), raws.len());
     let Some(file) = raws.iter().max_by(|a, b| a.date.total_cmp(&b.date)) else { return };
-    let folder = std::env::temp_dir().join(format!("atelier-carte-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!("xrawlab-carte-{}", std::process::id()));
     let t0 = Instant::now();
     match camera::card::import(&camera::icc::IccCard, file, &folder, &mut |_| true) {
         Ok(path) => {

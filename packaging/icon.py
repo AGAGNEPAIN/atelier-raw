@@ -1,4 +1,4 @@
-"""Dessine l'icône d'Atelier RAW (un diaphragme) et fabrique AtelierRAW.icns."""
+"""Dessine l'icône de X Raw Lab (un diaphragme) et fabrique XRawLab.icns."""
 
 import math
 import pathlib
@@ -75,14 +75,14 @@ def main():
     with tempfile.TemporaryDirectory() as work:
         full = pathlib.Path(work, "icon.png")
         png(full)
-        iconset = pathlib.Path(work, "AtelierRAW.iconset")
+        iconset = pathlib.Path(work, "XRawLab.iconset")
         iconset.mkdir()
         for points in (16, 32, 128, 256, 512):
             for scale, suffix in ((1, ""), (2, "@2x")):
                 side = str(points * scale)
                 out = iconset / f"icon_{points}x{points}{suffix}.png"
                 subprocess.run(["sips", "-z", side, side, full, "--out", out], check=True, capture_output=True)
-        subprocess.run(["iconutil", "-c", "icns", iconset, "-o", here / "AtelierRAW.icns"], check=True)
+        subprocess.run(["iconutil", "-c", "icns", iconset, "-o", here / "XRawLab.icns"], check=True)
 
 
 if __name__ == "__main__":

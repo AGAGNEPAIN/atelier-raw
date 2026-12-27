@@ -204,7 +204,16 @@ mod tests {
 
 /// Dossier des données de l'application (recettes enregistrées).
 pub fn data_dir() -> PathBuf {
-    dirs::data_dir().unwrap_or_else(std::env::temp_dir).join("AtelierRaw")
+    dirs::data_dir().unwrap_or_else(std::env::temp_dir).join("XRawLab")
+}
+
+/// Reprend les recettes et retouches enregistrées sous l'ancien nom de l'application.
+pub fn adopt_old_data() {
+    let new = data_dir();
+    let old = new.with_file_name("AtelierRaw");
+    if !new.exists() && old.is_dir() {
+        let _ = std::fs::rename(old, new);
+    }
 }
 
 pub fn load_library() -> Vec<Recipe> {

@@ -210,7 +210,7 @@ mod tests {
 
     #[test]
     fn export_crops_and_never_overwrites() {
-        let dir = std::env::temp_dir().join(format!("atelier-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("xrawlab-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let mut jpeg = Vec::new();
         JpegEncoder::new(&mut jpeg).encode_image(&RgbImage::new(400, 200)).unwrap();

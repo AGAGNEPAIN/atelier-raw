@@ -13,7 +13,7 @@ const LINK: Color32 = Color32::from_gray(190);
 
 pub fn top_bar(app: &mut App, ui: &mut egui::Ui) {
     ui.horizontal_centered(|ui| {
-        ui.label(style::strong("Atelier RAW").size(14.5));
+        ui.label(style::strong("X Raw Lab").size(14.5));
         ui.add_space(12.0);
         // Les deux vues, en un seul sélecteur.
         style::frame(BG, 3, 3).corner_radius(8).show(ui, |ui| {

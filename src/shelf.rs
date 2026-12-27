@@ -224,7 +224,7 @@ impl Shelf {
 
 /// Le dossier proposé pour les photos copiées.
 pub fn default_folder() -> PathBuf {
-    dirs::picture_dir().unwrap_or_default().join("Atelier RAW")
+    dirs::picture_dir().unwrap_or_default().join("X Raw Lab")
 }
 
 impl App {

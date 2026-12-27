@@ -410,28 +410,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "atelier-raw"
-version = "0.2.0"
-dependencies = [
- "block2 0.6.2",
- "dirs",
- "dispatch2",
- "eframe",
- "egui",
- "egui-phosphor",
- "image",
- "jpeg-encoder",
- "kamadak-exif",
- "objc2 0.6.5",
- "objc2-foundation 0.3.2",
- "objc2-image-capture-core",
- "rfd",
- "serde",
- "serde_json",
- "winit",
-]
-
-[[package]]
 name = "atomic-waker"
 version = "1.1.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4799,6 +4777,28 @@ name = "writeable"
 version = "0.6.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3ad82d2a33cdc9674dc7465672f271e096168fcdbe0f799d9e6db8c5892679dc"
+
+[[package]]
+name = "x-raw-lab"
+version = "0.3.0"
+dependencies = [
+ "block2 0.6.2",
+ "dirs",
+ "dispatch2",
+ "eframe",
+ "egui",
+ "egui-phosphor",
+ "image",
+ "jpeg-encoder",
+ "kamadak-exif",
+ "objc2 0.6.5",
+ "objc2-foundation 0.3.2",
+ "objc2-image-capture-core",
+ "rfd",
+ "serde",
+ "serde_json",
+ "winit",
+]
 
 [[package]]
 name = "x11-dl"

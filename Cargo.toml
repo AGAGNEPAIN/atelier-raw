@@ -1,6 +1,6 @@
 [package]
-name = "atelier-raw"
-version = "0.2.0"
+name = "x-raw-lab"
+version = "0.3.0"
 edition = "2024"
 
 [dependencies]

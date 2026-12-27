@@ -128,7 +128,7 @@ pub fn import(
         n += 1;
     }
     // La copie se fait à part : un fichier incomplet n'apparaît jamais.
-    let work = folder.join(".atelier-copie");
+    let work = folder.join(".xrawlab-copie");
     let part = work.join(name);
     std::fs::create_dir_all(&work).map_err(io)?;
     let _ = std::fs::remove_file(&part);
@@ -162,7 +162,7 @@ mod tests {
 
     #[test]
     fn import_never_overwrites_and_skips_copies() {
-        let dir = std::env::temp_dir().join(format!("atelier-import-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("xrawlab-import-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let file = |size| CardFile { id: 1, name: "../DSCF0001.RAF".into(), size, date: 0.0, width: 0, height: 0 };
         let first = Fake(vec![1; 9 << 20]);

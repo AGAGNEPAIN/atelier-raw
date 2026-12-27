@@ -70,7 +70,7 @@ mod tests {
 
     #[test]
     fn edits_survive_a_restart_unless_the_file_changed() {
-        let dir = std::env::temp_dir().join(format!("atelier-retouches-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("xrawlab-retouches-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let (kept, replaced, away) = (dir.join("a.RAF"), dir.join("b.RAF"), dir.join("ailleurs.RAF"));
         std::fs::write(&kept, b"abc").unwrap();
