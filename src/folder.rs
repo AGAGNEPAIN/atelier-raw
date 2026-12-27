@@ -35,6 +35,51 @@ pub fn arrange(files: &mut [PathBuf]) -> Vec<Option<String>> {
     keys.iter().map(|k| (raws.contains(k) && count[k.as_str()] > 1).then(|| k.clone())).collect()
 }
 
+/// Le genre de fichiers montrés dans le dossier.
+#[derive(Clone, Copy, PartialEq, Debug, Default)]
+pub enum Kind {
+    #[default]
+    All,
+    Raw,
+    Jpeg,
+}
+
+/// Où en est une photo.
+#[derive(Clone, Copy, PartialEq, Debug, Default)]
+pub enum Stage {
+    #[default]
+    Any,
+    /// Retouchée dans l'application.
+    Edited,
+    /// Un RAW qu'aucun JPEG du dossier n'accompagne.
+    WithoutJpeg,
+    /// Un RAW et ses JPEG.
+    WithJpeg,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug, Default)]
+pub struct Filter {
+    pub kind: Kind,
+    pub stage: Stage,
+}
+
+impl Filter {
+    /// `paired` : la photo partage son nom avec un RAW et au moins un JPEG.
+    pub fn matches(&self, raw: bool, paired: bool, edited: bool) -> bool {
+        let kind = match self.kind {
+            Kind::All => true,
+            Kind::Raw => raw,
+            Kind::Jpeg => !raw,
+        };
+        kind && match self.stage {
+            Stage::Any => true,
+            Stage::Edited => edited,
+            Stage::WithoutJpeg => raw && !paired,
+            Stage::WithJpeg => paired,
+        }
+    }
+}
+
 /// Met un fichier à la corbeille : il reste récupérable.
 #[cfg(target_os = "macos")]
 pub fn trash(path: &Path) -> Result<(), String> {
@@ -53,6 +98,15 @@ pub fn trash(_: &Path) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn filters_keep_what_they_say() {
+        let raw_only = Filter { kind: Kind::Raw, ..Default::default() };
+        assert!(raw_only.matches(true, true, false) && !raw_only.matches(false, true, false));
+        let undone = Filter { stage: Stage::WithoutJpeg, ..Default::default() };
+        assert!(undone.matches(true, false, false) && !undone.matches(true, true, false) && !undone.matches(false, false, false));
+        assert!(Filter::default().matches(false, false, false));
+    }
 
     #[test]
     fn each_raw_is_followed_by_its_jpegs() {

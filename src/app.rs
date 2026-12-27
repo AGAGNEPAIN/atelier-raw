@@ -123,6 +123,8 @@ pub struct App {
     pub files: Vec<PathBuf>,
     /// Pour chaque fichier, le groupe RAW + JPEG auquel il appartient.
     pub families: Vec<Option<String>>,
+    /// Ce que le bandeau du bas montre du dossier.
+    pub filter: crate::folder::Filter,
     /// Fichiers en attente de confirmation avant la corbeille.
     pub to_trash: Option<Vec<PathBuf>>,
     pub photos: HashMap<PathBuf, Photo>,
@@ -383,6 +385,7 @@ impl App {
             to_trash: None,
             photos: restored.clone(),
             selection: BTreeSet::new(),
+            filter: Default::default(),
             current: None,
             thumbs: HashMap::new(),
             infos: HashMap::new(),
@@ -522,9 +525,45 @@ impl App {
         self.original = None;
         self.developed = None;
         self.crop = None;
-        if !self.files.is_empty() {
-            self.show(0);
-            self.selection.insert(0);
+        if let Some(&first) = self.shown().first() {
+            self.show(first);
+            self.selection.insert(first);
+        }
+    }
+
+    fn passes(&self, i: usize) -> bool {
+        let path = &self.files[i];
+        self.filter.matches(crate::raf::is_raf(path), self.families[i].is_some(), self.is_modified(path))
+    }
+
+    /// Les photos du bandeau : celles du filtre, et toujours celle qui est à
+    /// l'écran, même si une retouche vient de l'en faire sortir.
+    pub fn shown(&self) -> Vec<usize> {
+        (0..self.files.len()).filter(|&i| self.current == Some(i) || self.passes(i)).collect()
+    }
+
+    pub fn set_filter(&mut self, filter: crate::folder::Filter) {
+        if filter == self.filter {
+            return;
+        }
+        self.filter = filter;
+        self.crop = None;
+        // Ne pas garder sélectionné ce qui n'est plus visible.
+        let kept: Vec<usize> = (0..self.files.len()).filter(|&i| self.passes(i)).collect();
+        self.selection.retain(|i| kept.contains(i));
+        match self.current.filter(|i| kept.contains(i)) {
+            Some(i) => {
+                self.selection.insert(i);
+            }
+            None => {
+                self.current = None;
+                self.original = None;
+                self.developed = None;
+                if let Some(&first) = kept.first() {
+                    self.show(first);
+                    self.selection = [first].into();
+                }
+            }
         }
     }
 
@@ -576,8 +615,8 @@ impl App {
         self.current = None;
         self.original = None;
         self.developed = None;
-        if !self.files.is_empty() {
-            let next = at.min(self.files.len() - 1);
+        let shown = self.shown();
+        if let Some(&next) = shown.iter().find(|&&i| i >= at).or(shown.last()) {
             self.show(next);
             self.selection.insert(next);
         }
@@ -699,10 +738,12 @@ impl App {
 
     /// Photo précédente ou suivante ; `extend` l'ajoute à la sélection.
     pub fn step(&mut self, by: isize, extend: bool) {
-        if self.files.is_empty() {
+        let shown = self.shown();
+        if shown.is_empty() {
             return;
         }
-        let i = self.current.unwrap_or(0).saturating_add_signed(by).min(self.files.len() - 1);
+        let at = shown.iter().position(|&i| Some(i) == self.current).unwrap_or(0);
+        let i = shown[at.saturating_add_signed(by).min(shown.len() - 1)];
         self.show(i);
         if extend {
             self.selection.insert(i);
@@ -1382,6 +1423,29 @@ impl App {
             self.sending = None;
             let _ = self.requests.send(Request::RestoreSlot { slot });
         }
+    }
+
+    /// L'emplacement dont la recette est appliquée à la photo affichée.
+    pub fn applied_slot(&self) -> Option<u16> {
+        let settings = self.settings(&self.current_path()?);
+        self.slots.iter().find(|(_, r)| !settings.is_empty() && r.same_look(&settings)).map(|(n, _)| *n)
+    }
+
+    pub fn can_move_slots(&self) -> bool {
+        self.camera.ready && self.progress.is_none() && !self.writing_slot && self.editor.is_none()
+    }
+
+    /// La recette de C`from` prend la place `to`, les autres se décalent.
+    pub fn move_slot(&mut self, from: u16, to: u16) {
+        let order = crate::camera::fuji::moved(self.slots.len() as u16, from, to);
+        if !self.can_move_slots() || order.iter().copied().eq(1..=order.len() as u16) {
+            return;
+        }
+        // Affiché tout de suite ; l'appareil est relu après l'écriture.
+        self.slots = (1..).zip(&order).map(|(n, &old)| (n, self.slots[old as usize - 1].1.clone())).collect();
+        self.writing_slot = true;
+        self.sending = None;
+        let _ = self.requests.send(Request::ReorderSlots { order });
     }
 
     pub fn save_display(&self) {

@@ -66,6 +66,7 @@ fn lines() -> [(&'static str, Vec<(&'static str, &'static str)>); 6] {
             ("J", tr("Clipping warning", "Alerte zones brûlées et bouchées")),
         ]),
         (tr("Selection and files", "Sélection et fichiers"), vec![
+            ("R  ⇧R", tr("Filter by type, by state", "Filtrer par type, par état")),
             ("⌘A  ⌘D", tr("Select all, deselect", "Tout sélectionner, désélectionner")),
             ("⌘R", tr("Remove edits", "Annuler les modifications")),
             ("⌘⇧S", tr("Copy settings to the selection", "Copier les réglages sur la sélection")),
@@ -85,6 +86,7 @@ fn lines() -> [(&'static str, Vec<(&'static str, &'static str)>); 6] {
             ("⌘⇧L", tr("Read the camera recipes again", "Relire les recettes de l'appareil")),
             ("⌘⇧R", tr("Rename the applied recipe", "Renommer ma recette appliquée")),
             ("⌥↑  ⌥↓", tr("Move it up, down", "La monter, la descendre")),
+            ("⌥⇧↑  ⌥⇧↓", tr("Move the applied camera recipe", "Changer de place la recette de l'appareil")),
             ("⌘⇧K", tr("Send a recipe to C1 to C7", "Envoyer une recette dans C1 à C7")),
             ("⌘⇧E  ⌘⇧I", tr("Export, import my recipes", "Exporter, importer mes recettes")),
             ("⌘3 … ⌘6", tr("Fold Look, Light, Color, Detail", "Replier Rendu, Lumière, Couleur, Détail")),
@@ -215,7 +217,12 @@ fn photo(app: &mut App, ctx: &egui::Context) {
         }
     }
     if take(ctx, CMD, Key::A) {
-        app.selection = (0..app.files.len()).collect();
+        app.selection = app.shown().into_iter().collect();
+    }
+    for (modifiers, stage) in [(SHIFT, true), (NONE, false)] {
+        if take(ctx, modifiers, Key::R) {
+            app.set_filter(super::panels::next_filter(app.filter, stage));
+        }
     }
     if take(ctx, CMD, Key::D) {
         app.selection.clear();
@@ -260,6 +267,15 @@ fn photo(app: &mut App, ctx: &egui::Context) {
         }
         if take(ctx, ALT, Key::ArrowDown) {
             app.move_recipe(i, 1);
+        }
+    }
+    if let Some(slot) = app.applied_slot() {
+        let alt_shift = Modifiers { shift: true, ..ALT };
+        if take(ctx, alt_shift, Key::ArrowUp) {
+            app.move_slot(slot, slot - 1);
+        }
+        if take(ctx, alt_shift, Key::ArrowDown) {
+            app.move_slot(slot, slot + 1);
         }
     }
     if take(ctx, CMD_SHIFT, Key::Backspace) {

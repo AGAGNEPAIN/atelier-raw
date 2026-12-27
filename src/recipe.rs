@@ -202,8 +202,16 @@ mod tests {
     }
 }
 
+/// Android ne donne pas de dossier de données au code natif : l'application le fournit.
+#[cfg(target_os = "android")]
+pub static ANDROID_DATA: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
+
 /// Dossier des données de l'application (recettes enregistrées).
 pub fn data_dir() -> PathBuf {
+    #[cfg(target_os = "android")]
+    if let Some(dir) = ANDROID_DATA.get() {
+        return dir.clone();
+    }
     dirs::data_dir().unwrap_or_else(std::env::temp_dir).join("XRawLab")
 }
 

@@ -263,6 +263,7 @@ impl App {
         if n > 0 && failed.is_empty() {
             self.shelf.selection.clear();
             self.camera_view = false;
+            self.filter = Default::default();
             self.open_folder(folder);
             let chosen: BTreeSet<usize> = (0..self.files.len()).filter(|&i| copied.contains(&self.files[i])).collect();
             if let Some(&first) = chosen.first() {

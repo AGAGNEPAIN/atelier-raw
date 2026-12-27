@@ -282,15 +282,84 @@ fn in_slot<T>(t: &dyn Transport, slot: u16, work: impl FnOnce() -> Result<T, Str
     result
 }
 
+/// Vrai si ce réglage n'a pas d'objet avec le reste du contenu (couleur d'un
+/// noir et blanc, kelvins d'une balance automatique…) : l'appareil le refuse.
+fn unused(prop: u16, values: &[(u16, Vec<u8>)]) -> bool {
+    let value = |p: u16| values.iter().find(|v| v.0 == p).and_then(|v| Some(u16::from_le_bytes([*v.1.first()?, *v.1.get(1)?]) as i32));
+    let mono = value(0xD192).is_some_and(is_monochrome);
+    match prop {
+        0xD19F => mono,
+        0xD193 | 0xD194 => !mono,
+        0xD19C => value(0xD199) != Some(WB_KELVIN_CODE),
+        0xD190 | 0xD19D | 0xD19E => value(0xD191).is_some_and(|v| v != 0),
+        _ => false,
+    }
+}
+
+/// Met ce contenu dans l'emplacement sélectionné ; rend le nombre de refus.
 fn put_back(t: &dyn Transport, backup: &SlotBackup) -> usize {
     let mut refused = usize::from(set_prop(t, PROP_SLOT_NAME, &backup.name).is_err());
-    for (prop, value) in &backup.values {
-        // Un réglage sans objet dans ce mode est refusé mais déjà à sa valeur.
-        if set_prop(t, *prop, value).is_err() && get_prop(t, *prop).ok().as_ref() != Some(value) {
+    let write = |(prop, value): &&(u16, Vec<u8>)| set_prop(t, *prop, value).is_err();
+    // Certains réglages n'en acceptent un autre qu'une fois celui-ci changé :
+    // les refusés ont un second essai.
+    let again: Vec<_> = backup.values.iter().filter(write).collect();
+    for entry @ (prop, value) in again.into_iter().filter(write) {
+        // Refusé mais déjà à sa valeur, ou sans objet : rien de perdu.
+        if get_prop(t, *prop).ok().as_ref() != Some(value) && !unused(entry.0, &backup.values) {
             refused += 1;
         }
     }
     refused
+}
+
+/// L'ordre de `count` emplacements quand celui en `from` prend la place `to` et
+/// que les autres se décalent.
+pub fn moved(count: u16, from: u16, to: u16) -> Vec<u16> {
+    let mut order: Vec<u16> = (1..=count).collect();
+    if (1..=count).contains(&from) && (1..=count).contains(&to) {
+        order.remove(from as usize - 1);
+        order.insert(to as usize - 1, from);
+    }
+    order
+}
+
+/// Range les emplacements : `order[i]` est celui dont le contenu va en C(i+1).
+/// `keep` reçoit d'abord chaque emplacement qui va changer ; au moindre refus,
+/// tous reprennent leur ancien contenu.
+pub fn reorder_slots(t: &dyn Transport, order: &[u16], mut keep: impl FnMut(&SlotBackup) -> Result<(), String>) -> Result<(), String> {
+    let count = order.len() as u16;
+    if count > SLOTS || !(1..=count).all(|s| order.contains(&s)) {
+        return Err(tr("unknown slot", "emplacement inconnu").into());
+    }
+    let changes: Vec<(u16, u16)> = (1..).zip(order.iter().copied()).filter(|(to, from)| to != from).collect();
+    let before = uint_prop(t, PROP_SLOT);
+    let mut run = || {
+        // Tout lire et sauvegarder avant d'écrire quoi que ce soit.
+        let mut old = std::collections::HashMap::new();
+        for &(slot, _) in &changes {
+            select_slot(t, slot)?;
+            let content = contents(t, slot)?;
+            keep(&content)?;
+            old.insert(slot, content);
+        }
+        for (done, &(to, from)) in changes.iter().enumerate() {
+            let new = SlotBackup { slot: to, ..old[&from].clone() };
+            if select_slot(t, to).map(|_| put_back(t, &new)) != Ok(0) {
+                let lost = changes[..=done].iter().filter(|(slot, _)| select_slot(t, *slot).is_err() || put_back(t, &old[slot]) > 0).count();
+                return Err(match lost {
+                    0 => tr("the camera refused the new order; your recipes are as they were", "l'appareil a refusé le nouvel ordre ; vos recettes sont comme avant"),
+                    _ => tr("the new order failed halfway: use “Restore previous setting” on the changed slots", "le classement a échoué en route : utilisez « Rétablir l'ancien réglage » sur les emplacements modifiés"),
+                }
+                .to_string());
+            }
+        }
+        Ok(())
+    };
+    let result = run();
+    if let Some(b) = before {
+        let _ = set_prop(t, PROP_SLOT, &(b as u16).to_le_bytes());
+    }
+    result
 }
 
 /// Le contenu actuel de l'emplacement sélectionné.
@@ -444,6 +513,8 @@ mod tests {
         selected: std::cell::Cell<u16>,
         refuses: Option<u16>,
         lacks: Option<u16>,
+        /// Comme l'appareil : pas de couleur sur un noir et blanc.
+        strict: bool,
     }
 
     impl Transport for Fake {
@@ -455,6 +526,7 @@ mod tests {
                 _ if self.lacks == Some(prop) => answer.code = 0x200A,
                 (SET_PROP, Some(d)) if prop == PROP_SLOT => self.selected.set(u16::from_le_bytes([d[0], d[1]])),
                 (SET_PROP, Some(_)) if self.refuses == Some(prop) => answer.code = 0x201C,
+                (SET_PROP, Some(_)) if self.strict && prop == 0xD19F && self.slots.borrow().get(&(key.0, 0xD192)).is_some_and(|f| is_monochrome(f[0] as i32)) => answer.code = 0x201C,
                 (SET_PROP, Some(d)) => drop(self.slots.borrow_mut().insert(key, d.to_vec())),
                 _ if prop == PROP_SLOT => answer.data = self.selected.get().to_le_bytes().to_vec(),
                 _ => answer.data = self.slots.borrow().get(&key).cloned().unwrap_or(vec![0, 0]),
@@ -510,5 +582,40 @@ mod tests {
         assert_eq!(&info[4..6], &[0x02, 0xF8]);
         assert_eq!(&info[8..12], &[4, 3, 2, 1]);
         assert_eq!(&info[0x34..0x37], &[13, b'F', 0]);
+    }
+
+    #[test]
+    fn slots_are_reordered_with_their_whole_content() {
+        assert_eq!(moved(4, 3, 1), [3, 1, 2, 4]);
+        assert_eq!(moved(4, 1, 3), [2, 3, 1, 4]);
+        let filled = |t: &Fake| {
+            for (slot, name, film, color) in [(1u16, "Un", 11u8, 10u8), (2, "Deux", 15, 0), (3, "Trois", 2, 20)] {
+                let mut slots = t.slots.borrow_mut();
+                slots.insert((slot, PROP_SLOT_NAME), to_ptp_string(name));
+                slots.insert((slot, 0xD192), vec![film, 0]);
+                slots.insert((slot, 0xD19F), vec![color, 0]);
+            }
+        };
+        let names = |t: &Fake| [1, 2, 3].map(|s| ptp_string(&t.slots.borrow()[&(s, PROP_SLOT_NAME)]));
+
+        let t = Fake { strict: true, ..Default::default() };
+        filled(&t);
+        t.selected.set(2);
+        let mut saved = Vec::new();
+        reorder_slots(&t, &moved(3, 3, 1), |b| {
+            saved.push(b.slot);
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(names(&t), ["Trois", "Un", "Deux"]);
+        assert_eq!((saved, t.selected.get()), (vec![1, 2, 3], 2));
+        assert_eq!(t.slots.borrow()[&(2, 0xD19F)], vec![10, 0]);
+
+        // Un refus : tout reste comme avant.
+        let t = Fake { refuses: Some(0xD192), ..Default::default() };
+        filled(&t);
+        assert!(reorder_slots(&t, &[2, 1, 3], |_| Ok(())).is_err());
+        assert_eq!(names(&t), ["Un", "Deux", "Trois"]);
+        assert!(reorder_slots(&t, &[1, 1, 3], |_| Ok(())).is_err());
     }
 }

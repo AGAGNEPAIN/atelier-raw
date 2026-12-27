@@ -29,6 +29,7 @@ pub enum Request {
     /// Écrire une recette dans C1–C7, après avoir sauvegardé l'ancienne.
     WriteSlot { slot: u16, recipe: Recipe },
     RestoreSlot { slot: u16 },
+    ReorderSlots { order: Vec<u16> },
 }
 
 pub enum Event {
@@ -247,6 +248,12 @@ pub fn run(
                         true => tf!("“{}” written to C{slot}", "« {} » écrite dans C{slot}", recipe.name),
                         false => tf!("“{}” written to C{slot}, without: {} (not on this camera)", "« {} » écrite dans C{slot}, sans : {} (absent de cet appareil)", recipe.name, missing.join(", ")),
                     });
+                let _ = events.send(Event::SlotWritten(result));
+                let _ = events.send(Event::Slots(fuji::read_slots(&t)));
+            }
+            Request::ReorderSlots { order } => {
+                let result = fuji::reorder_slots(&t, &order, |b| super::backups::save(b))
+                    .map(|_| tr("Camera recipes reordered", "Recettes de l'appareil reclassées").to_string());
                 let _ = events.send(Event::SlotWritten(result));
                 let _ = events.send(Event::Slots(fuji::read_slots(&t)));
             }

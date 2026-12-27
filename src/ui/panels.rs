@@ -1,5 +1,6 @@
 //! Barre du haut, recettes et pellicule.
 
+use crate::folder::{Filter, Kind, Stage};
 use crate::lang::tr;
 
 use super::style::{self, icon, primary, ACCENT, BAD, BG, CARD, GOOD, HOVER, LINE, MUTED, TEXT};
@@ -155,6 +156,7 @@ pub fn recipes(app: &mut App, ui: &mut egui::Ui) {
     let mut export = None;
     let mut send = None;
     let mut restore = None;
+    let mut place = None;
     let mut import = false;
     let mut edit = None;
 
@@ -186,8 +188,25 @@ pub fn recipes(app: &mut App, ui: &mut egui::Ui) {
             };
             ui.label(RichText::new(text).color(MUTED));
         }
+        let movable = app.can_move_slots();
+        let last = app.slots.len() as u16;
         for (slot, r) in &app.slots {
-            let response = row(ui, &r.name, &r.summary(), &format!("C{slot}"), &slot.to_string(), active(r));
+            let mut response = row(ui, &r.name, &r.summary(), &format!("C{slot}"), &slot.to_string(), active(r));
+            if movable {
+                // Glisser une ligne sur une autre lui donne sa place.
+                response = response.interact(Sense::click_and_drag());
+                response.dnd_set_drag_payload(*slot);
+                if response.dragged() {
+                    ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+                }
+                if let Some(from) = response.dnd_hover_payload::<u16>().filter(|from| **from != *slot) {
+                    let y = if *from < *slot { response.rect.bottom() } else { response.rect.top() };
+                    ui.painter().hline(response.rect.x_range(), y, Stroke::new(2.0, ACCENT));
+                }
+                if let Some(from) = response.dnd_release_payload::<u16>() {
+                    place = Some((*from, *slot));
+                }
+            }
             if let Some((_, exact)) = taken.as_ref().filter(|(name, _)| *name == r.name) {
                 taken_mark(ui, response.rect, *exact);
             }
@@ -205,12 +224,27 @@ pub fn recipes(app: &mut App, ui: &mut egui::Ui) {
                     keep = Some(r.clone());
                     ui.close();
                 }
+                let item = |ui: &mut egui::Ui, text: &str, keys: &str, enabled: bool| ui.add_enabled(enabled, egui::Button::new(text).shortcut_text(keys)).clicked();
+                if item(ui, tr("Move up", "Monter"), "⌥⇧↑", movable && *slot > 1) {
+                    place = Some((*slot, slot - 1));
+                    ui.close();
+                }
+                if item(ui, tr("Move down", "Descendre"), "⌥⇧↓", movable && *slot < last) {
+                    place = Some((*slot, slot + 1));
+                    ui.close();
+                }
                 let saved = crate::camera::backups::latest(*slot).is_some();
                 if saved && ui.add_enabled(app.camera.ready, egui::Button::new(tr("Restore previous setting", "Rétablir l'ancien réglage"))).clicked() {
                     restore = Some(*slot);
                     ui.close();
                 }
             });
+        }
+
+        if app.writing_slot {
+            ui.label(RichText::new(tr("Writing to the camera…", "Écriture dans l'appareil…")).color(ACCENT).size(11.0));
+        } else if movable && last > 1 {
+            ui.label(RichText::new(tr("Drag a recipe to change its place.", "Glissez une recette pour la changer de place.")).color(MUTED).size(11.0));
         }
 
         ui.add_space(12.0);
@@ -298,6 +332,9 @@ pub fn recipes(app: &mut App, ui: &mut egui::Ui) {
     if let Some(only) = send {
         app.open_send(only);
     }
+    if let Some((from, to)) = place {
+        app.move_slot(from, to);
+    }
     if let Some(slot) = restore {
         app.restore_slot(slot);
     }
@@ -309,20 +346,64 @@ pub fn recipes(app: &mut App, ui: &mut egui::Ui) {
     }
 }
 
+const STAGES: [Stage; 4] = [Stage::Any, Stage::Edited, Stage::WithoutJpeg, Stage::WithJpeg];
+
+pub fn stage_name(stage: Stage) -> &'static str {
+    match stage {
+        Stage::Any => tr("All photos", "Toutes les photos"),
+        Stage::Edited => tr("Edited", "Retouchées"),
+        Stage::WithoutJpeg => tr("RAW without JPEG", "RAW sans JPEG"),
+        Stage::WithJpeg => tr("RAW with JPEG", "RAW avec JPEG"),
+    }
+}
+
+/// Le filtre suivant, pour les raccourcis R et ⇧R.
+pub fn next_filter(mut filter: Filter, stage: bool) -> Filter {
+    if stage {
+        let at = STAGES.iter().position(|&s| s == filter.stage).unwrap_or(0);
+        filter.stage = STAGES[(at + 1) % STAGES.len()];
+    } else {
+        filter.kind = match filter.kind {
+            Kind::All => Kind::Raw,
+            Kind::Raw => Kind::Jpeg,
+            Kind::Jpeg => Kind::All,
+        };
+    }
+    filter
+}
+
 pub fn filmstrip(app: &mut App, ui: &mut egui::Ui) {
     ui.horizontal(|ui| {
         let folder = app.folder.as_ref().and_then(|f| f.file_name()).map(|n| n.to_string_lossy().into_owned());
         ui.label(style::strong(folder.unwrap_or_else(|| tr("No folder", "Aucun dossier").into())).size(12.0));
-        let (n, s) = (app.files.len(), app.selection.len());
+        let (n, s) = (app.shown().len(), app.selection.len());
+        let total = app.files.len();
         let plural = |n: usize| if n > 1 { "s" } else { "" };
         let count = tf!("{n} photo{} · {s} selected{:.0}", "{n} photo{} · {s} sélectionnée{}", plural(n), plural(s));
         ui.label(RichText::new(count).color(MUTED).size(12.0)).on_hover_text(tr("Cmd or Shift + click to pick several", "Cmd ou Maj + clic pour en choisir plusieurs"));
+        if n < total {
+            ui.label(RichText::new(tf!("({} hidden)", "({} masquée(s))", total - n)).color(ACCENT).size(12.0));
+        }
+        ui.add_space(10.0);
+        let mut filter = app.filter;
+        for (kind, name) in [(Kind::All, tr("All", "Tout")), (Kind::Raw, "RAW"), (Kind::Jpeg, "JPEG")] {
+            ui.selectable_value(&mut filter.kind, kind, RichText::new(name).size(12.0)).on_hover_text(tr("File type (R)", "Type de fichier (R)"));
+        }
+        ui.separator();
+        egui::ComboBox::from_id_salt("etat").selected_text(RichText::new(stage_name(filter.stage)).size(12.0)).width(130.0).show_ui(ui, |ui| {
+            for stage in STAGES {
+                ui.selectable_value(&mut filter.stage, stage, stage_name(stage));
+            }
+        })
+        .response
+        .on_hover_text(tr("Which photos (⇧R)", "Quelles photos (⇧R)"));
+        app.set_filter(filter);
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             if style::tool(ui, icon::X, tr("Deselect all (⌘D)", "Tout désélectionner (⌘D)"), false, s > 0).clicked() {
                 app.selection.clear();
             }
             if style::tool(ui, icon::CHECKS, tr("Select all (⌘A)", "Tout sélectionner (⌘A)"), false, n > 0).clicked() {
-                app.selection = (0..app.files.len()).collect();
+                app.selection = app.shown().into_iter().collect();
             }
             ui.separator();
             let targets = app.targets();
@@ -337,13 +418,23 @@ pub fn filmstrip(app: &mut App, ui: &mut egui::Ui) {
     });
 
     let files = app.files.clone();
+    let shown = app.shown();
+    if shown.is_empty() && !files.is_empty() {
+        ui.horizontal(|ui| {
+            ui.label(RichText::new(tr("No photo matches the filter.", "Aucune photo ne correspond au filtre.")).color(MUTED));
+            if ui.button(tr("Show all", "Tout montrer")).clicked() {
+                app.set_filter(Filter::default());
+            }
+        });
+    }
     let families = app.families.clone();
     let mut clicked = None;
     let mut menu = None;
     let mut adjust = None;
     egui::ScrollArea::horizontal().auto_shrink([false, false]).show(ui, |ui| {
         ui.horizontal(|ui| {
-            for (i, path) in files.iter().enumerate() {
+            for (at, &i) in shown.iter().enumerate() {
+                let Some(path) = files.get(i) else { continue };
                 let (rect, response) = ui.allocate_exact_size(egui::vec2(128.0, 100.0), Sense::click());
                 if response.clicked() {
                     clicked = Some((i, ui.input(|s| s.modifiers)));
@@ -380,11 +471,13 @@ pub fn filmstrip(app: &mut App, ui: &mut egui::Ui) {
                     let same = |j: Option<usize>| j.and_then(|j| families.get(j)).is_some_and(|f| f.as_deref() == family);
                     let gap = ui.spacing().item_spacing.x;
                     let mut block = rect;
-                    if same(i.checked_sub(1)) {
+                    let before = same(at.checked_sub(1).map(|p| shown[p]));
+                    let after = same(shown.get(at + 1).copied());
+                    if before {
                         block.min.x -= gap;
                     }
                     let fill = Color32::from_gray(48);
-                    ui.painter().rect_filled(block, if same(i.checked_sub(1)) || same(Some(i + 1)) { 0.0 } else { 7.0 }, fill);
+                    ui.painter().rect_filled(block, if before || after { 0.0 } else { 7.0 }, fill);
                     let bar = Rect::from_min_max(block.min, egui::pos2(block.right(), block.top() + 2.0));
                     ui.painter().rect_filled(bar, 0.0, LINK);
                 } else {
@@ -460,7 +553,7 @@ pub fn filmstrip(app: &mut App, ui: &mut egui::Ui) {
     if let Some((i, modifiers)) = clicked {
         if modifiers.shift {
             let from = app.current.unwrap_or(i);
-            app.selection.extend(from.min(i)..=from.max(i));
+            app.selection.extend(shown.iter().copied().filter(|&j| j >= from.min(i) && j <= from.max(i)));
             app.show(i);
         } else if modifiers.command {
             if !app.selection.remove(&i) {

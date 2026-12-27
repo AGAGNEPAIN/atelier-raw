@@ -89,7 +89,9 @@ fn empty(ui: &mut egui::Ui, title: &str, detail: &str) {
 
 pub fn show(app: &mut App, ui: &mut egui::Ui) {
     let Some(path) = app.current_path() else {
-        if app.folder.is_some() {
+        if !app.files.is_empty() {
+            empty(ui, tr("No photo matches the filter", "Aucune photo ne correspond au filtre"), tr("Change it above the photos at the bottom (R, ⇧R).", "Changez-le au-dessus des photos, en bas (R, ⇧R)."));
+        } else if app.folder.is_some() {
             empty(ui, tr("No photo here", "Aucune photo ici"), tr("This folder holds no RAF or JPEG file.", "Ce dossier ne contient ni RAF ni JPEG."));
         } else {
             empty(ui, tr("Open a folder of photos", "Ouvrez un dossier de photos"), tr("Your RAF files show without the camera; it develops them once connected.", "Vos fichiers RAF s'affichent sans l'appareil ; il les développe une fois branché."));
