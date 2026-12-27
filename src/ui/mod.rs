@@ -12,6 +12,7 @@ mod manage;
 mod panels;
 mod settings;
 pub mod style;
+mod update;
 mod viewer;
 
 use crate::app::App;
@@ -47,6 +48,7 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui) {
     progress(app, ui.ctx());
     confirm_trash(app, ui.ctx());
     keys::help(app, ui.ctx());
+    update::show(app, ui.ctx());
 }
 
 fn confirm_trash(app: &mut App, ctx: &egui::Context) {

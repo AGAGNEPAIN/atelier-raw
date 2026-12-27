@@ -18,6 +18,7 @@ mod saved;
 mod shelf;
 mod shot;
 mod ui;
+mod update;
 
 use std::path::PathBuf;
 

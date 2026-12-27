@@ -185,6 +185,7 @@ pub struct App {
     pub focus: bool,
     /// La fenêtre des raccourcis est ouverte.
     pub help: bool,
+    pub updater: crate::update::Updater,
     /// Section des réglages à ouvrir ou replier au prochain dessin.
     pub toggle_section: Option<usize>,
     /// Placer le curseur dans le nom de la recette au prochain dessin.
@@ -424,6 +425,7 @@ impl App {
             pan: egui::Vec2::ZERO,
             focus: false,
             help: false,
+            updater: Default::default(),
             toggle_section: None,
             name_recipe: false,
             export_dialog: options.export,
@@ -450,6 +452,10 @@ impl App {
             options,
         };
         crate::lang::set_french(app.display.french);
+        // Une construction de développement ne se met pas à jour toute seule.
+        if app.options.screenshot.is_none() && crate::update::bundle().is_some() {
+            app.updater.check(&cc.egui_ctx, true);
+        }
         #[cfg(target_os = "macos")]
         app.shelf.start(&cc.egui_ctx, crate::camera::icc::IccCard);
         let start = app.options.folder.clone().or_else(|| {

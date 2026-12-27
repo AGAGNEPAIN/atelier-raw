@@ -70,6 +70,7 @@ ready-made preset. Existing files are never overwritten.
 - **Histogram** with a warning for blown highlights and crushed shadows.
 - **Camera card view**: browse the photos on the card and copy them to your Mac.
 - **Undo and redo**, and your edits are still there after you quit.
+- **Updates from the app**: it tells you when a new version is out and installs it in one click.
 - **English or French**: the app starts in English; switch with the **EN / FR** button or `⌘L`.
 - A **keyboard shortcut** for every action (press **H** to see them all).
 
@@ -79,6 +80,9 @@ ready-made preset. Existing files are never overwritten.
    drag **X Raw Lab** into your **Applications** folder.
 2. The app is not notarized by Apple, so macOS blocks it the first time. Open
    **System Settings → Privacy & Security**, then click **Open Anyway**.
+
+After that, updates install from inside the app. It asks GitHub for the latest
+release when it starts; nothing else is sent.
 
 ## Connect your camera
 
@@ -105,6 +109,7 @@ Tested with a Fujifilm X-T4. Other bodies may work but have not been checked.
 | `⌘Z` / `⌘⇧Z` | Undo / redo |
 | `⌘E` | Develop and export |
 | `⌘L` | English / French |
+| `⌘⇧U` | Check for updates |
 | `H` | All shortcuts |
 
 ## Build from source

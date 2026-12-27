@@ -48,6 +48,7 @@ fn lines() -> [(&'static str, Vec<(&'static str, &'static str)>); 6] {
             ("⌘E", tr("Develop (1 2 3: preset, ⏎: folder)", "Développer (1 2 3 : format, ⏎ : dossier)")),
             ("F", tr("Hide panels", "Masquer les panneaux")),
             ("⌘L", tr("English · French", "Anglais · Français")),
+            ("⌘⇧U", tr("Check for updates", "Chercher une mise à jour")),
             ("H  ?", tr("This help", "Cette aide")),
             (tr("Esc", "Échap"), tr("Close, stop, dismiss the message", "Fermer, arrêter, effacer le message")),
         ]),
@@ -137,7 +138,7 @@ pub fn help(app: &mut App, ctx: &egui::Context) {
 
 pub fn shortcuts(app: &mut App, ctx: &egui::Context) {
     // Les fenêtres de confirmation et d'attente lisent leurs propres touches.
-    if ctx.egui_wants_keyboard_input() || app.progress.is_some() || app.shelf.importing.is_some() || app.to_trash.is_some() || app.export_dialog || app.renaming.is_some() || app.sending.is_some() || app.editor.is_some() || app.writing_slot {
+    if ctx.egui_wants_keyboard_input() || app.progress.is_some() || app.shelf.importing.is_some() || app.to_trash.is_some() || app.export_dialog || app.renaming.is_some() || app.sending.is_some() || app.editor.is_some() || app.writing_slot || app.updater.open {
         return;
     }
     if take(ctx, NONE, Key::H) || take(ctx, NONE, Key::Questionmark) {
@@ -145,6 +146,9 @@ pub fn shortcuts(app: &mut App, ctx: &egui::Context) {
     }
     if app.help {
         return;
+    }
+    if take(ctx, CMD_SHIFT, Key::U) {
+        app.updater.check(ctx, false);
     }
     match digit(ctx, CMD) {
         Some(1) => app.set_view(false),

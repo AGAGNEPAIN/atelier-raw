@@ -13,7 +13,11 @@ const LINK: Color32 = Color32::from_gray(190);
 
 pub fn top_bar(app: &mut App, ui: &mut egui::Ui) {
     ui.horizontal_centered(|ui| {
-        ui.label(style::strong("X Raw Lab").size(14.5));
+        let name = egui::Label::new(style::strong("X Raw Lab").size(14.5)).selectable(false).sense(Sense::click());
+        let version = crate::update::CURRENT;
+        if ui.add(name).on_hover_text(tf!("Version {version} · check for updates (⌘⇧U)", "Version {version} · chercher une mise à jour (⌘⇧U)")).clicked() {
+            app.updater.check(ui.ctx(), false);
+        }
         ui.add_space(12.0);
         // Les deux vues, en un seul sélecteur.
         style::frame(BG, 3, 3).corner_radius(8).show(ui, |ui| {
@@ -64,6 +68,12 @@ pub fn top_bar(app: &mut App, ui: &mut egui::Ui) {
             }
             if style::tool(ui, icon::SIDEBAR, tr("Hide panels (F)", "Masquer les panneaux (F)"), app.focus, true).clicked() {
                 app.focus = !app.focus;
+            }
+            if let crate::update::State::Available(release) = app.updater.state() {
+                let text = RichText::new(tf!("{}  Update {}", "{}  Mettre à jour {}", icon::DOWNLOAD_SIMPLE, release.version)).color(ACCENT).size(12.0);
+                if ui.add(egui::Button::new(text)).on_hover_text("⌘⇧U").clicked() {
+                    app.updater.open = true;
+                }
             }
             let language = egui::Button::new(RichText::new(if app.display.french { "FR" } else { "EN" }).size(12.0).color(MUTED)).frame(false).min_size(egui::vec2(28.0, 28.0));
             if ui.add(language).on_hover_text(tr("Switch to French (⌘L)", "Passer en anglais (⌘L)")).clicked() {
