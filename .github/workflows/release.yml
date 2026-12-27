@@ -1,10 +1,11 @@
 name: Build release
 
-# Sur une étiquette « v1.2.3 » : publie la version. À la main : construit seulement.
+# Étiquette « v1.2.3 » : publie le Mac et Android. « android-v1.2.3 » : Android
+# seul. À la main : construit seulement.
 # Les minutes macOS d'un dépôt privé comptent dix fois : pas de build à chaque envoi.
 on:
   push:
-    tags: ["v*"]
+    tags: ["v*", "android-v*"]
   workflow_dispatch:
 
 permissions:
@@ -13,6 +14,7 @@ permissions:
 jobs:
   macos:
     name: macOS Apple Silicon
+    if: ${{ !startsWith(github.ref_name, 'android-') }}
     runs-on: macos-15
     timeout-minutes: 40
     steps:
@@ -45,6 +47,12 @@ jobs:
       signed: ${{ steps.key.outputs.signed }}
     steps:
       - uses: actions/checkout@v7
+
+      - name: L'étiquette correspond à la version
+        if: startsWith(github.ref, 'refs/tags/')
+        run: |
+          version=${GITHUB_REF_NAME#android-}
+          grep -qx "version = \"${version#v}\"" Cargo.toml
 
       - uses: actions/setup-java@v6
         with:
@@ -103,11 +111,13 @@ jobs:
           path: dist/*.apk
           if-no-files-found: error
 
-  # Les deux applications sortent ensemble : la mise à jour du Mac lit la
-  # dernière version publiée.
+  # La mise à jour du Mac lit la version « latest » : une version Android seule
+  # ne doit jamais le devenir.
   publish:
     name: Publier la version
-    if: startsWith(github.ref, 'refs/tags/')
+    if: >-
+      !cancelled() && startsWith(github.ref, 'refs/tags/') && needs.android.result == 'success' &&
+      (needs.macos.result == 'success' || (needs.macos.result == 'skipped' && needs.android.outputs.signed == 'true'))
     needs: [macos, android]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -115,6 +125,7 @@ jobs:
       contents: write
     steps:
       - uses: actions/download-artifact@v8
+        if: needs.macos.result == 'success'
         with:
           name: x-raw-lab-macos-arm64
           path: dist
@@ -128,4 +139,10 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
-        run: gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --title "X Raw Lab ${GITHUB_REF_NAME#v}" --generate-notes
+        run: |
+          case "$GITHUB_REF_NAME" in
+            android-v*)
+              gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --latest=false --title "X Raw Lab for Android ${GITHUB_REF_NAME#android-v}" --generate-notes ;;
+            *)
+              gh release create "$GITHUB_REF_NAME" dist/* --verify-tag --title "X Raw Lab ${GITHUB_REF_NAME#v}" --generate-notes ;;
+          esac

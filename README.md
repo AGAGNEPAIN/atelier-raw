@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <a href="../../releases/latest"><b>Download for Mac or Android</b></a>
+  <a href="../../releases"><b>Download for Mac or Android</b></a>
 </p>
 
 ![X Raw Lab with a photo developed by the camera](docs/hero.jpg)
@@ -31,8 +31,8 @@ camera, not an imitation.
 ## Now on Android too
 
 No computer needed: plug the camera into your phone, pick a recipe and save the
-JPEG, ready to share. You can also copy RAW files from the card, develop several
-at once, and edit or reorder your camera recipes.
+JPEG, ready to share. You can also copy RAW files from the card, crop and
+straighten, develop several at once, and edit or reorder your camera recipes.
 
 ## Features on Mac
 
@@ -100,8 +100,8 @@ release when it starts; nothing else is sent.
 
 ### Android
 
-1. On your phone, download the APK from the latest [release](../../releases/latest)
-   and open it.
+1. On your phone, open the [releases](../../releases), download the APK from the
+   newest one that has one, and open it.
 2. If Android asks, allow your browser to install apps.
 
 To update, install the new APK over the old one: your recipes are kept.
@@ -161,6 +161,9 @@ matching tag. GitHub Actions builds both apps and creates the release.
 git tag v1.2.3
 git push origin main v1.2.3
 ```
+
+For an Android-only version, tag `android-v1.2.3` instead: it does not replace
+the latest Mac release.
 
 ---
 
