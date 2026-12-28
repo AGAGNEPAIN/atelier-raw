@@ -8,6 +8,7 @@ mod editor;
 mod export;
 mod histogram;
 mod keys;
+mod layers;
 mod manage;
 mod panels;
 mod settings;
@@ -38,7 +39,8 @@ pub fn draw(app: &mut App, ui: &mut egui::Ui) {
         if !app.focus {
             Panel::bottom("film").exact_size(146.0).frame(frame(PANEL, 10, 6)).show(ui, |ui| panels::filmstrip(app, ui));
             Panel::left("recipes").exact_size(232.0).frame(frame(PANEL, 10, 10)).show(ui, |ui| panels::recipes(app, ui));
-            Panel::right("settings").exact_size(300.0).frame(frame(PANEL, 14, 10)).show(ui, |ui| settings::panel(app, ui));
+            // Peu de marge à droite : la barre de défilement a la sienne (`style::clear`).
+            Panel::right("settings").exact_size(300.0).frame(frame(PANEL, 14, 10).inner_margin(egui::Margin { left: 14, right: 4, top: 10, bottom: 10 })).show(ui, |ui| settings::panel(app, ui));
         }
         egui::CentralPanel::default().frame(frame(BG, 14, 8)).show(ui, |ui| viewer::show(app, ui));
     }
@@ -102,11 +104,30 @@ fn progress(app: &mut App, ctx: &egui::Context) {
     egui::Modal::new(egui::Id::unique("progress")).show(ctx, |ui| {
         ui.set_width(360.0);
         ui.heading(if app.adjusting { tr("Auto adjust", "Réglage automatique") } else { tr("Developing", "Développement en cours") });
-        ui.label(tf!("Photo {} of {total}  {current}", "Photo {} sur {total}  {current}", (done + 1).min(total)));
-        ui.add(egui::ProgressBar::new(done as f32 / total.max(1) as f32).fill(ACCENT));
+        // Pour une seule photo, rien à compter : la barre montre seulement que ça travaille.
+        let several = total > 1;
+        if several {
+            ui.label(tf!("Photo {} of {total}  {current}", "Photo {} sur {total}  {current}", (done + 1).min(total)));
+            ui.add(egui::ProgressBar::new(done as f32 / total as f32).fill(ACCENT).animate(true));
+        } else {
+            ui.label(current.as_str());
+            working(ui);
+        }
         ui.label(egui::RichText::new(tr("Keep the camera plugged in and on.", "Laissez l'appareil branché et allumé.")).color(MUTED));
-        if ui.button(tr("Stop after this photo (Esc)", "Arrêter après cette photo (Échap)")).clicked() || keys::take(ui.ctx(), keys::NONE, egui::Key::Escape) {
+        if several && (ui.button(tr("Stop after this photo (Esc)", "Arrêter après cette photo (Échap)")).clicked() || keys::take(ui.ctx(), keys::NONE, egui::Key::Escape)) {
             app.cancel_export();
         }
     });
+}
+
+/// Une barre dont un morceau va et vient : un travail sans avancement connu.
+fn working(ui: &mut egui::Ui) {
+    let (rect, _) = ui.allocate_exact_size(egui::vec2(ui.available_width(), 8.0), egui::Sense::hover());
+    let width = rect.width() * 0.35;
+    let time = (ui.input(|i| i.time) / 1.4).fract() as f32;
+    let left = rect.left() - width + (rect.width() + width) * time;
+    let painter = ui.painter_at(rect);
+    painter.rect_filled(rect, 4.0, style::LINE);
+    painter.rect_filled(egui::Rect::from_min_size(egui::pos2(left, rect.top()), egui::vec2(width, rect.height())), 4.0, ACCENT);
+    ui.ctx().request_repaint();
 }

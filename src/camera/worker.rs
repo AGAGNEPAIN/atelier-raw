@@ -6,6 +6,7 @@ use super::fuji;
 use super::Transport;
 use crate::auto;
 use crate::edit::{self, Edit};
+use crate::layer::{self, Layer};
 use crate::output::Output;
 use crate::raf;
 use crate::recipe::Recipe;
@@ -18,6 +19,8 @@ pub struct Job {
     pub source: PathBuf,
     pub recipe: Recipe,
     pub edit: Edit,
+    /// Les zones retouchées, à l'enregistrement.
+    pub layers: Vec<Layer>,
 }
 
 pub enum Request {
@@ -75,7 +78,7 @@ fn prepare<'a>(
         let profile = fuji::shot_profile(t)?;
         *cache = Some(Uploaded { path: path.to_path_buf(), generation, profile });
     }
-    Ok(cache.as_ref().expect(tr("RAF sent", "RAF envoyé")))
+    Ok(cache.as_ref().unwrap_or_else(|| panic!("{}", tr("RAF sent", "RAF envoyé"))))
 }
 
 fn develop(
@@ -134,7 +137,7 @@ fn adjust(t: &dyn Transport, cache: &mut Option<Uploaded>, job: &Job, generation
         if now.shadow != start.shadow {
             recipe.shadow = Some(now.shadow);
         }
-        let trial = Job { source: job.source.clone(), recipe: recipe.clone(), edit: job.edit };
+        let trial = Job { source: job.source.clone(), recipe: recipe.clone(), edit: job.edit, layers: Vec::new() };
         jpeg = develop(t, cache, &trial, generation, false)?;
         tones = auto::measure(&jpeg, &job.edit)?;
         let penalty = auto::penalty(&tones);
@@ -212,6 +215,10 @@ pub fn run(
                     } else {
                         raf::jpeg_bytes(&job.source)
                     };
+                    let image = image.and_then(|image| match job.layers.is_empty() {
+                        true => Ok(image),
+                        false => layer::render(&image, &raf::jpeg_bytes(&job.source)?, &job.layers),
+                    });
                     let outcome = image
                         .and_then(|image| edit::write_export(&image, &job.source, &folder, &job.edit, &output));
                     match outcome {
@@ -243,7 +250,7 @@ pub fn run(
                 let _ = events.send(Event::AutoDone { adjusted, unchanged, failed, cancelled });
             }
             Request::WriteSlot { slot, recipe } => {
-                let result = fuji::write_slot(&t, slot, &recipe, |b| super::backups::save(b))
+                let result = fuji::write_slot(&t, slot, &recipe, super::backups::save)
                     .map(|missing| match missing.is_empty() {
                         true => tf!("“{}” written to C{slot}", "« {} » écrite dans C{slot}", recipe.name),
                         false => tf!("“{}” written to C{slot}, without: {} (not on this camera)", "« {} » écrite dans C{slot}, sans : {} (absent de cet appareil)", recipe.name, missing.join(", ")),
@@ -252,7 +259,7 @@ pub fn run(
                 let _ = events.send(Event::Slots(fuji::read_slots(&t)));
             }
             Request::ReorderSlots { order } => {
-                let result = fuji::reorder_slots(&t, &order, |b| super::backups::save(b))
+                let result = fuji::reorder_slots(&t, &order, super::backups::save)
                     .map(|_| tr("Camera recipes reordered", "Recettes de l'appareil reclassées").to_string());
                 let _ = events.send(Event::SlotWritten(result));
                 let _ = events.send(Event::Slots(fuji::read_slots(&t)));

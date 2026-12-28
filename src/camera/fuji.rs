@@ -59,12 +59,11 @@ pub fn patch_profile(profile: &mut [u8], r: &Recipe) -> Result<(), String> {
     let count = u16::from_le_bytes([profile[0], profile[1]]) as usize;
     let available = count.min((profile.len() - PARAMS_AT) / 4);
     let mut set = |index: usize, value: Option<i32>| {
-        if let Some(v) = value {
-            if index < available {
+        if let Some(v) = value
+            && index < available {
                 let at = PARAMS_AT + index * 4;
                 profile[at..at + 4].copy_from_slice(&v.to_le_bytes());
             }
-        }
     };
     set(field::EXPOSURE, r.exposure);
     set(field::DR, r.dr);
@@ -97,7 +96,7 @@ pub fn patch_profile(profile: &mut [u8], r: &Recipe) -> Result<(), String> {
 fn ptp_string(data: &[u8]) -> String {
     let Some(&n) = data.first() else { return String::new() };
     let units: Vec<u16> = data[1..]
-        .chunks_exact(2)
+        .as_chunks::<2>().0.iter()
         .take(n as usize)
         .map(|c| u16::from_le_bytes([c[0], c[1]]))
         .take_while(|&c| c != 0)
@@ -430,7 +429,7 @@ pub fn restore_slot(t: &dyn Transport, backup: &SlotBackup) -> Result<(), String
 
 fn handles(t: &dyn Transport) -> Result<Vec<u32>, String> {
     let d = t.call(GET_OBJECT_HANDLES, &[0xFFFF_FFFF, 0, 0], None)?;
-    Ok(d.chunks_exact(4)
+    Ok(d.as_chunks::<4>().0.iter()
         .skip(1)
         .map(|c| u32::from_le_bytes([c[0], c[1], c[2], c[3]]))
         .collect())

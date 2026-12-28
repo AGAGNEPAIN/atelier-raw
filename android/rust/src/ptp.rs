@@ -113,7 +113,7 @@ pub fn string(data: &[u8], at: &mut usize) -> Option<String> {
     let count = *data.get(*at)? as usize;
     let bytes = data.get(*at + 1..*at + 1 + count * 2)?;
     *at += 1 + count * 2;
-    let units: Vec<u16> = bytes.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).take_while(|&u| u != 0).collect();
+    let units: Vec<u16> = bytes.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes([c[0], c[1]])).take_while(|&u| u != 0).collect();
     Some(String::from_utf16_lossy(&units))
 }
 
@@ -151,7 +151,7 @@ pub fn object(info: &[u8]) -> Option<Object> {
 }
 
 fn list(data: &[u8]) -> Vec<u32> {
-    data.chunks_exact(4).skip(1).map(|c| word(c, 0)).collect()
+    data.as_chunks::<4>().0.iter().skip(1).map(|c| word(c, 0)).collect()
 }
 
 /// Toutes les photos de la carte, la plus récente d'abord.

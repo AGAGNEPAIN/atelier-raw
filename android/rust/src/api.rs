@@ -1,5 +1,6 @@
 //! Les demandes de l'interface Android.
 
+use crate::approx;
 use crate::camera::card::{self, CardFile};
 use crate::camera::{Transport, backups, fuji};
 use crate::edit::{self, Edit};
@@ -129,14 +130,6 @@ fn write_as(jpeg: &[u8], edit: &Edit, output: &Output, out: &Path) -> Result<(),
     std::fs::remove_dir(&folder).map_err(io)
 }
 
-/// Les formats proposés sur le téléphone : ceux du Mac, avec un intermédiaire à
-/// la place de l'e-mail.
-fn presets() -> [(&'static str, Output); 3] {
-    let [best, sharing, _] = Output::default().presets();
-    let between = Output { recompress: true, quality: 90, long_edge: Some(4000), ..Output::default() };
-    [best, (tr("Balanced", "Équilibrée"), between), sharing]
-}
-
 /// Les listes de réglages, dans la langue choisie.
 fn choices() -> Value {
     let list = |c: recipe::Choices| c.iter().map(|&(code, en, fr)| json!([code, tr(en, fr)])).collect::<Vec<_>>();
@@ -150,7 +143,7 @@ fn choices() -> Value {
         "space": list(recipe::COLOR_SPACES),
         "monochrome": recipe::FILMS.iter().filter(|f| recipe::is_monochrome(f.0)).map(|f| f.0).collect::<Vec<_>>(),
         "kelvin": recipe::WB_KELVIN_CODE,
-        "presets": presets().into_iter().map(|(name, output)| json!([name, output])).collect::<Vec<_>>(),
+        "presets": Output::default().presets().into_iter().map(|(name, output)| json!([name, output])).collect::<Vec<_>>(),
     })
 }
 
@@ -191,6 +184,14 @@ pub fn handle(pipe: Option<&dyn Pipe>, request: &str) -> Result<Value, String> {
             let image = edited(raf::decode_upright(&jpeg)?, &edit_of(&request)?);
             image.to_rgb8().save(text(&request, "out")?).map_err(|e| e.to_string())?;
             Ok(Value::Null)
+        }
+        // De quoi imiter `to` sur une image développée avec `from`.
+        "look" => {
+            let read = |key: &str| serde_json::from_value::<Recipe>(request[key].clone()).unwrap_or_default();
+            let (shot, from, to) = (read("shot"), read("from"), read("to"));
+            let look = approx::look(&shot, &from, &to)
+                .map(|l| json!({ "r": l.curves[0].to_vec(), "g": l.curves[1].to_vec(), "b": l.curves[2].to_vec(), "saturation": l.saturation }));
+            Ok(json!({ "same_film": approx::same_film(&shot, &from, &to), "look": look }))
         }
         "shot" => Ok(taken(raf::info(&raf::jpeg_bytes(Path::new(text(&request, "raf")?))?))),
         cmd => {
@@ -235,7 +236,7 @@ fn camera(cmd: &str, request: &Value, t: &Ptp, uploaded: &mut Option<(PathBuf, V
         }
         "reorder_slots" => {
             let order: Vec<u16> = serde_json::from_value(request["order"].clone()).map_err(|e| e.to_string())?;
-            fuji::reorder_slots(t, &order, |b| backups::save(b))?;
+            fuji::reorder_slots(t, &order, backups::save)?;
             Ok(Value::Null)
         }
         "restore_slot" => {

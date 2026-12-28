@@ -1,7 +1,12 @@
 package app.xrawlab
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -27,6 +32,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
@@ -45,6 +51,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -55,6 +62,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import java.io.File
+import kotlinx.coroutines.delay
 import org.json.JSONObject
 
 private data class Offer(val title: String, val detail: String, val recipe: JSONObject)
@@ -99,7 +107,7 @@ private fun ShotSheet(model: Model, shot: Shot, adjust: () -> Unit, close: () ->
 
 /** La photo : on zoome à deux doigts, on la déplace, un appui long montre l'original. */
 @Composable
-private fun Viewer(file: File?, photo: Photo, compare: (Boolean) -> Unit, modifier: Modifier, over: @Composable BoxScope.() -> Unit) {
+private fun Viewer(file: File?, retouched: ImageBitmap?, photo: Photo, compare: (Boolean) -> Unit, modifier: Modifier, over: @Composable BoxScope.() -> Unit) {
     var zoom by remember(photo) { mutableFloatStateOf(1f) }
     var shift by remember(photo) { mutableStateOf(Offset.Zero) }
     var size by remember { mutableStateOf(IntSize.Zero) }
@@ -135,6 +143,14 @@ private fun Viewer(file: File?, photo: Photo, compare: (Boolean) -> Unit, modifi
             },
     ) {
         Picture(file, Modifier.fillMaxSize().graphicsLayer(scaleX = zoom, scaleY = zoom, translationX = shift.x, translationY = shift.y), ContentScale.Fit, Color.Black)
+        // L'aperçu approché couvre l'image, puis s'efface sur le rendu de l'appareil.
+        var last by remember(photo) { mutableStateOf(retouched) }
+        retouched?.let { last = it }
+        AnimatedVisibility(retouched != null, enter = EnterTransition.None, exit = fadeOut(tween(260))) {
+            last?.let {
+                Image(it, null, Modifier.fillMaxSize().graphicsLayer(scaleX = zoom, scaleY = zoom, translationX = shift.x, translationY = shift.y), contentScale = ContentScale.Fit)
+            }
+        }
         over()
         if (zoom > 1f) {
             Tag("%.1f×  ✕".format(zoom), Modifier.align(Alignment.TopEnd).clickable { zoom = 1f; shift = Offset.Zero })
@@ -155,7 +171,7 @@ private fun cropped(model: Model, picture: File?, crop: Crop?): File? {
 fun Develop(model: Model, state: Developing, back: () -> Unit, adjust: (Editing) -> Unit) {
     val photo = state.photos[state.shown]
     val recipe = state.recipe
-    val asShot = recipe.length() <= 1 && recipe.optString("name").isEmpty()
+    val asShot = recipe.optString("name").isEmpty() && recipe.keys().asSequence().all { it == "name" || recipe.isNull(it) }
     val ready = model.camera?.convert == true
     val shot by produceState<File?>(null, photo) { value = model.picture(photo, 3120) }
     val developed = model.previews[model.key(photo, recipe)]
@@ -172,10 +188,18 @@ fun Develop(model: Model, state: Developing, back: () -> Unit, adjust: (Editing)
         }
         return
     }
-    val visible = cropped(model, if (comparing) shot else developed ?: shot, crop)
+    // En attendant l'appareil, les réglages sont imités sur l'image.
+    val last = model.latest[photo.uri.toString()]
+    val near = remember(photo, recipe.toString(), last, taken, developed) {
+        if (developed != null || asShot) null else approximation(last, taken?.recipe, recipe)
+    }
+    val visible = cropped(model, if (comparing || asShot) shot else developed ?: near?.base ?: shot, crop)
+    val approximate = retouched(visible, near?.curves.takeUnless { comparing })
 
-    // Choisir une recette suffit : l'aperçu se fait seul.
-    LaunchedEffect(photo, recipe, ready) {
+    // Choisir une recette suffit : l'aperçu se fait seul, une fois le curseur posé.
+    LaunchedEffect(photo, recipe.toString(), ready, state.sliding) {
+        if (state.sliding) return@LaunchedEffect
+        delay(250)
         if (ready && !asShot) model.tryOn(photo, recipe)
     }
 
@@ -199,15 +223,21 @@ fun Develop(model: Model, state: Developing, back: () -> Unit, adjust: (Editing)
                 )
             }
         }
-        Viewer(visible, photo, { comparing = it }, Modifier.fillMaxWidth().weight(1f)) {
+        Viewer(visible, approximate, photo, { comparing = it }, Modifier.fillMaxWidth().weight(1f)) {
             Tag(
                 when {
                     comparing || asShot -> model.tr("Original", "Original")
                     developed != null -> model.tr("Preview · hold to compare", "Aperçu · maintenir pour comparer")
+                    approximate != null -> model.tr("Approximate preview", "Aperçu approché")
+                    near?.base != null -> model.tr("Previous preview", "Aperçu précédent")
                     else -> model.tr("Original (no preview yet)", "Original (pas encore d'aperçu)")
                 },
                 Modifier.align(Alignment.TopStart),
             )
+            model.busy?.let {
+                LinearProgressIndicator(Modifier.fillMaxWidth().align(Alignment.TopCenter))
+                Tag(it, Modifier.align(Alignment.TopEnd).padding(top = 4.dp))
+            }
             // Sur la photo plutôt qu'en dessous : elle ne lui prend pas de hauteur.
             taken?.let {
                 Tag("ⓘ " + model.tr("Shot: ", "Prise de vue : ") + headline(model, it), Modifier.align(Alignment.BottomCenter).clickable { details = true })
@@ -222,23 +252,30 @@ fun Develop(model: Model, state: Developing, back: () -> Unit, adjust: (Editing)
                 }
             }
         }
-        LazyRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
-            items(offers) { offer -> OfferCard(offer, offer.recipe.toString() == recipe.toString()) { state.recipe = offer.recipe } }
-        }
-        if (!ready) {
-            Text(
-                model.tr("To develop: set the camera to USB RAW CONV./BACKUP RESTORE and plug it in again.", "Pour développer : mettez l'appareil en USB RAW CONV./BACKUP RESTORE et rebranchez-le."),
-                Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        // La barre d'outils, comme dans l'éditeur de Google Photos.
-        Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
-            ToolItem(R.drawable.crop, if (crop == null) model.tr("Crop", "Recadrer") else model.tr("Cropped", "Recadrée"), active = crop != null, enabled = shot != null) { state.cropping = true }
-            ToolItem(R.drawable.tune, model.tr("Adjust", "Réglages")) { adjusting() }
-            FormatTool(model, photo, recipe, state.photos.size)
+        if (state.adjusting) {
+            AdjustPanel(model, recipe, taken?.recipe, { state.recipe = it }, { state.sliding = it }, more = { adjusting() }) {
+                state.sliding = false
+                state.adjusting = false
+            }
+        } else {
+            LazyRow(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(horizontal = 12.dp)) {
+                items(offers) { offer -> OfferCard(offer, offer.recipe.toString() == recipe.toString()) { state.recipe = offer.recipe } }
+            }
+            if (!ready) {
+                Text(
+                    model.tr("To develop: set the camera to USB RAW CONV./BACKUP RESTORE and plug it in again.", "Pour développer : mettez l'appareil en USB RAW CONV./BACKUP RESTORE et rebranchez-le."),
+                    Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            // La barre d'outils, comme dans l'éditeur de Google Photos.
+            Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), horizontalArrangement = Arrangement.SpaceEvenly) {
+                ToolItem(R.drawable.crop, if (crop == null) model.tr("Crop", "Recadrer") else model.tr("Cropped", "Recadrée"), active = crop != null, enabled = shot != null) { state.cropping = true }
+                ToolItem(R.drawable.tune, model.tr("Adjust", "Réglages")) { state.adjusting = true }
+                FormatTool(model, photo, recipe, state.photos.size)
+            }
         }
     }
-    taken?.let { if (details) ShotSheet(model, it, { adjusting() }) { details = false } }
+    taken?.let { if (details) ShotSheet(model, it, { state.adjusting = true }) { details = false } }
 }

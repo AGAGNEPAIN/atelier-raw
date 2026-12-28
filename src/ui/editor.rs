@@ -65,11 +65,10 @@ pub fn show(app: &mut App, ctx: &egui::Context) {
                 }
             }
         });
-        if !ui.ctx().egui_wants_keyboard_input() {
-            if let Some(n) = keys::digit(ui.ctx(), NONE).filter(|n| (1..=7).contains(n)) {
+        if !ui.ctx().egui_wants_keyboard_input()
+            && let Some(n) = keys::digit(ui.ctx(), NONE).filter(|n| (1..=7).contains(n)) {
                 editor.slot = n as u16;
             }
-        }
         let replaced = app.slots.iter().find(|(n, _)| *n == editor.slot).map(|(_, r)| r.name.clone());
         let note = match replaced {
             Some(name) if ready => tf!("Sending replaces C{} “{name}”; the previous setting is backed up on this computer.", "Envoyer remplace C{} « {name} » ; l'ancien réglage est sauvegardé sur cet ordinateur.", editor.slot),

@@ -88,6 +88,19 @@ pub(super) fn as_shot() -> &'static str {
     tr("As shot", "Prise de vue")
 }
 
+fn waiting(ui: &mut egui::Ui, card: bool) {
+    style::frame(CARD, 10, 8).corner_radius(8).stroke(egui::Stroke::new(1.0, ACCENT)).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.label(style::strong(tf!("{}  Waiting for the camera", "{}  En attente de l'appareil", icon::HOURGLASS)).color(ACCENT));
+        let how = match card {
+            true => tr("Your settings are saved. To see them, choose “USB RAW CONV./BACKUP RESTORE” on the camera and plug it again.", "Vos réglages sont gardés. Pour les voir, choisissez « USB RAW CONV./BACKUP RESTORE » sur l'appareil et rebranchez-le."),
+            false => tr("Your settings are saved. The real rendering will show once the camera is connected in RAW conversion mode.", "Vos réglages sont gardés. Le vrai rendu apparaîtra quand l'appareil sera branché en mode conversion RAW."),
+        };
+        ui.label(egui::RichText::new(how).color(MUTED).size(11.0));
+    });
+    ui.add_space(6.0);
+}
+
 pub fn panel(app: &mut App, ui: &mut egui::Ui) {
     let Some(path) = app.current_path() else {
         ui.label(style::caption(tr("SETTINGS", "RÉGLAGES")));
@@ -101,102 +114,116 @@ pub fn panel(app: &mut App, ui: &mut egui::Ui) {
     let taken_with = app.shot_recipe(&shot);
 
     // Hors du défilement : toujours visible.
-    super::histogram::show(app, ui);
+    let layered = app.layers.tab;
+    style::clear(ui, |ui| {
+        super::histogram::show(app, ui, !layered);
+        super::layers::tabs(app, ui, &path);
+        // Là où l'on règle : dire que l'effet viendra avec l'appareil.
+        if !layered && app.waits(&path) {
+            waiting(ui, app.camera.card);
+        }
+    });
+    if layered {
+        egui::ScrollArea::vertical().id_salt("layers").auto_shrink([false, false]).show(ui, |ui| style::clear(ui, |ui| super::layers::panel(app, ui, &path)));
+        return;
+    }
     egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-        // En tête : la photo et ses conditions de prise de vue.
-        let known = |i: &&crate::raf::Info| [&i.exposure, &i.lens, &i.camera, &i.date].iter().any(|s| !s.is_empty());
-        if let Some(info) = app.infos.get(&path).filter(known) {
-            style::frame(CARD, 10, 8).corner_radius(8).show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                if !info.exposure.is_empty() {
-                    ui.label(style::strong(&info.exposure));
-                }
-                for line in [&info.lens, &info.camera, &info.date] {
-                    if !line.is_empty() {
-                        ui.label(egui::RichText::new(line).color(MUTED).size(11.0));
+        style::clear(ui, |ui| {
+            // En tête : la photo et ses conditions de prise de vue.
+            let known = |i: &&crate::raf::Info| [&i.exposure, &i.lens, &i.camera, &i.date].iter().any(|s| !s.is_empty());
+            if let Some(info) = app.infos.get(&path).filter(known) {
+                style::frame(CARD, 10, 8).corner_radius(8).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    if !info.exposure.is_empty() {
+                        ui.label(style::strong(&info.exposure));
                     }
-                }
-                if shot.film.is_some() {
-                    ui.separator();
-                    ui.label(style::caption(tr("RECIPE WHEN SHOT", "RECETTE À LA PRISE DE VUE")));
-                    match &taken_with {
-                        Some(m) if m.differences.is_empty() => {
-                            ui.label(style::strong(format!("{}  ({})", m.name, m.source)).color(ACCENT));
-                        }
-                        Some(m) => {
-                            ui.label(style::strong(tf!("Close to {}  ({})", "Proche de {}  ({})", m.name, m.source)));
-                            let text = tf!("Differs: {}", "Diffère : {}", m.differences.join(", "));
-                            ui.label(egui::RichText::new(text).color(MUTED).size(11.0));
-                        }
-                        None => {
-                            ui.label(tr("Custom settings", "Réglages personnalisés"));
-                            let text = tr("None of your known recipes matches.", "Aucune de vos recettes connues ne correspond.");
-                            ui.label(egui::RichText::new(text).color(MUTED).size(11.0));
+                    for line in [&info.lens, &info.camera, &info.date] {
+                        if !line.is_empty() {
+                            ui.label(egui::RichText::new(line).color(MUTED).size(11.0));
                         }
                     }
-                }
-            });
-            ui.add_space(6.0);
-        }
-        if !raw {
-            ui.label(egui::RichText::new(tr("JPEG picture: only rotation and crop apply.", "Image JPEG : seuls la rotation et le recadrage s'appliquent.")).color(MUTED));
-        }
-        ui.add_enabled_ui(raw, |ui| {
-            let changed = [r.film, r.grain, r.chrome, r.chrome_blue, r.smooth_skin].iter().any(Option::is_some);
-            let toggled = app.toggle_section.take();
-            style::section(ui, tr("LOOK", "RENDU"), true, changed, toggled == Some(0), |ui| {
-                rendering(ui, &mut r, &shot, as_shot());
-            });
-
-            let changed = [r.exposure, r.highlight, r.shadow].iter().any(Option::is_some) || r.dr.is_some();
-            style::section(ui, tr("LIGHT", "LUMIÈRE"), true, changed, toggled == Some(1), |ui| {
-                // L'appareil attend des millièmes d'IL, par tiers.
-                let thirds = r.exposure.map(|v| (v as f32 * 0.003).round());
-                let format = |t: f32| format!("{:+.1}", t / 3.0);
-                match style::slider(ui, tr("Exposure", "Exposition"), thirds, shot.exposure.map(|_| 0.0), (-6.0, 9.0), 1.0, format) {
-                    Change::Set(t) => r.exposure = Some(t as i32).filter(|&t| t != 0).map(|t| (t as f32 * 1000.0 / 3.0).round() as i32),
-                    Change::Reset => r.exposure = None,
-                    Change::Same => {}
-                }
-                tones(ui, &mut r, &shot, as_shot());
-            });
-
-            let changed = [r.color, r.mono_wc, r.mono_mg, r.wb, r.wb_r, r.wb_b, r.color_space].iter().any(Option::is_some);
-            style::section(ui, tr("COLOR", "COULEUR"), false, changed, toggled == Some(2), |ui| {
-                colors(ui, &mut r, &shot, as_shot());
-            });
-
-            let changed = [r.sharpness, r.clarity, r.nr].iter().any(Option::is_some);
-            style::section(ui, tr("DETAIL", "DÉTAIL"), false, changed, toggled == Some(3), |ui| {
-                details(ui, &mut r, &shot, as_shot());
-            });
-
-            style::section(ui, tr("SAVE THE RECIPE", "ENREGISTRER LA RECETTE"), true, false, false, |ui| {
-                ui.horizontal(|ui| {
-                    let width = ui.available_width() - 38.0;
-                    let field = ui.add(egui::TextEdit::singleline(&mut app.new_name).hint_text(tr("Recipe name", "Nom de la recette")).desired_width(width).margin(egui::vec2(8.0, 5.0)));
-                    if std::mem::take(&mut app.name_recipe) {
-                        field.request_focus();
-                        field.scroll_to_me(None);
-                    }
-                    let entered = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-                    let ok = !app.new_name.trim().is_empty() && !r.is_empty();
-                    if style::tool(ui, icon::FLOPPY_DISK, tr("Save to “My recipes” (⌘S or ⏎)", "Enregistrer dans « Mes recettes » (⌘S, ou ⏎)"), false, ok).clicked() || (ok && entered) {
-                        app.photos.entry(path.clone()).or_default().settings = r.clone();
-                        app.save_recipe();
+                    if shot.film.is_some() {
+                        ui.separator();
+                        ui.label(style::caption(tr("RECIPE WHEN SHOT", "RECETTE À LA PRISE DE VUE")));
+                        match &taken_with {
+                            Some(m) if m.differences.is_empty() => {
+                                ui.label(style::strong(format!("{}  ({})", m.name, m.source)).color(ACCENT));
+                            }
+                            Some(m) => {
+                                ui.label(style::strong(tf!("Close to {}  ({})", "Proche de {}  ({})", m.name, m.source)));
+                                let text = tf!("Differs: {}", "Diffère : {}", m.differences.join(", "));
+                                ui.label(egui::RichText::new(text).color(MUTED).size(11.0));
+                            }
+                            None => {
+                                ui.label(tr("Custom settings", "Réglages personnalisés"));
+                                let text = tr("None of your known recipes matches.", "Aucune de vos recettes connues ne correspond.");
+                                ui.label(egui::RichText::new(text).color(MUTED).size(11.0));
+                            }
+                        }
                     }
                 });
-            });
-        });
-
-        if app.selection.len() > 1 {
-            ui.add_space(4.0);
-            let text = tf!("{}  Copy these settings to the {} photos", "{}  Copier ces réglages sur les {} photos", icon::COPY, app.selection.len());
-            if ui.button(egui::RichText::new(text).color(ACCENT)).on_hover_text("⌘⇧S").clicked() {
-                app.photos.entry(path.clone()).or_default().settings = r.clone();
-                app.copy_to_selection();
+                ui.add_space(6.0);
             }
-        }
+            if !raw {
+                ui.label(egui::RichText::new(tr("JPEG picture: only rotation, crop and layers apply.", "Image JPEG : seuls la rotation, le recadrage et les calques s'appliquent.")).color(MUTED));
+            }
+            ui.add_enabled_ui(raw, |ui| {
+                let changed = [r.film, r.grain, r.chrome, r.chrome_blue, r.smooth_skin].iter().any(Option::is_some);
+                let toggled = app.toggle_section.take();
+                style::section(ui, tr("LOOK", "RENDU"), true, changed, toggled == Some(0), |ui| {
+                    rendering(ui, &mut r, &shot, as_shot());
+                });
+
+                let changed = [r.exposure, r.highlight, r.shadow].iter().any(Option::is_some) || r.dr.is_some();
+                style::section(ui, tr("LIGHT", "LUMIÈRE"), true, changed, toggled == Some(1), |ui| {
+                    // L'appareil attend des millièmes d'IL, par tiers.
+                    let thirds = r.exposure.map(|v| (v as f32 * 0.003).round());
+                    let format = |t: f32| format!("{:+.1}", t / 3.0);
+                    match style::slider(ui, tr("Exposure", "Exposition"), thirds, shot.exposure.map(|_| 0.0), (-6.0, 9.0), 1.0, format) {
+                        Change::Set(t) => r.exposure = Some(t as i32).filter(|&t| t != 0).map(|t| (t as f32 * 1000.0 / 3.0).round() as i32),
+                        Change::Reset => r.exposure = None,
+                        Change::Same => {}
+                    }
+                    tones(ui, &mut r, &shot, as_shot());
+                });
+
+                let changed = [r.color, r.mono_wc, r.mono_mg, r.wb, r.wb_r, r.wb_b, r.color_space].iter().any(Option::is_some);
+                style::section(ui, tr("COLOR", "COULEUR"), false, changed, toggled == Some(2), |ui| {
+                    colors(ui, &mut r, &shot, as_shot());
+                });
+
+                let changed = [r.sharpness, r.clarity, r.nr].iter().any(Option::is_some);
+                style::section(ui, tr("DETAIL", "DÉTAIL"), false, changed, toggled == Some(3), |ui| {
+                    details(ui, &mut r, &shot, as_shot());
+                });
+
+                style::section(ui, tr("SAVE THE RECIPE", "ENREGISTRER LA RECETTE"), true, false, false, |ui| {
+                    ui.horizontal(|ui| {
+                        let width = ui.available_width() - 38.0;
+                        let field = ui.add(egui::TextEdit::singleline(&mut app.new_name).hint_text(tr("Recipe name", "Nom de la recette")).desired_width(width).margin(egui::vec2(8.0, 5.0)));
+                        if std::mem::take(&mut app.name_recipe) {
+                            field.request_focus();
+                            field.scroll_to_me(None);
+                        }
+                        let entered = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                        let ok = !app.new_name.trim().is_empty() && !r.is_empty();
+                        if style::tool(ui, icon::FLOPPY_DISK, tr("Save to “My recipes” (⌘S or ⏎)", "Enregistrer dans « Mes recettes » (⌘S, ou ⏎)"), false, ok).clicked() || (ok && entered) {
+                            app.photos.entry(path.clone()).or_default().settings = r.clone();
+                            app.save_recipe();
+                        }
+                    });
+                });
+            });
+
+            if app.selection.len() > 1 {
+                ui.add_space(4.0);
+                let text = tf!("{}  Copy these settings to the {} photos", "{}  Copier ces réglages sur les {} photos", icon::COPY, app.selection.len());
+                if ui.button(egui::RichText::new(text).color(ACCENT)).on_hover_text("⌘⇧S").clicked() {
+                    app.photos.entry(path.clone()).or_default().settings = r.clone();
+                    app.copy_to_selection();
+                }
+            }
+        });
     });
 
     if r != before {

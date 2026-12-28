@@ -103,7 +103,7 @@ pub fn crop(img: &DynamicImage, f: Frame) -> DynamicImage {
 /// Les blocs à recopier dans un JPEG réécrit : le profil couleur, et les
 /// informations de prise de vue (Exif) si demandé, avec l'orientation remise à
 /// « normale », l'image étant déjà redressée.
-fn kept_segments(jpeg: &[u8], metadata: bool) -> Vec<u8> {
+pub(crate) fn kept_segments(jpeg: &[u8], metadata: bool) -> Vec<u8> {
     let mut kept = Vec::new();
     let mut at = 2;
     while at + 4 <= jpeg.len() && jpeg[at] == 0xFF {

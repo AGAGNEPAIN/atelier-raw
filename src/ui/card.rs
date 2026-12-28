@@ -135,12 +135,11 @@ pub fn grid(app: &mut App, ui: &mut egui::Ui) {
     app.shelf.columns = columns;
     let mut area = egui::ScrollArea::vertical().auto_shrink([false, false]);
     // Au clavier, la photo courante reste visible.
-    if std::mem::take(&mut app.shelf.follow) {
-        if let Some(i) = files.iter().position(|f| Some(f.id) == app.shelf.current) {
+    if std::mem::take(&mut app.shelf.follow)
+        && let Some(i) = files.iter().position(|f| Some(f.id) == app.shelf.current) {
             let row = (i / columns) as f32 * (CELL.y + ui.spacing().item_spacing.y);
             area = area.vertical_scroll_offset((row - (ui.available_height() - CELL.y) / 2.0).max(0.0));
         }
-    }
     area.show_rows(ui, CELL.y, rows, |ui, range| {
         for row in range {
             ui.horizontal(|ui| {

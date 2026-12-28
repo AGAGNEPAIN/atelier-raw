@@ -7,6 +7,8 @@
 #[macro_use]
 #[path = "../../../src/lang.rs"]
 mod lang;
+#[path = "../../../src/approx.rs"]
+mod approx;
 #[path = "../../../src/edit.rs"]
 mod edit;
 #[path = "../../../src/output.rs"]
