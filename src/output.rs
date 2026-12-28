@@ -60,8 +60,8 @@ impl Output {
         let base = Output { suffix: self.suffix.clone(), ..Default::default() };
         [
             (tr("Best quality", "Qualité maximale"), base.clone()),
-            (tr("Sharing", "Partage"), Output { recompress: true, quality: 85, long_edge: Some(2560), chroma: Chroma::Quarter, progressive: true, ..base.clone() }),
-            (tr("Email (under 1 MB)", "E-mail (moins de 1 Mo)"), Output { recompress: true, quality: 85, long_edge: Some(1600), max_mb: Some(1.0), chroma: Chroma::Quarter, ..base }),
+            (tr("Balanced", "Équilibrée"), Output { recompress: true, quality: 90, long_edge: Some(4000), ..base.clone() }),
+            (tr("Sharing", "Partage"), Output { recompress: true, quality: 85, long_edge: Some(2560), chroma: Chroma::Quarter, progressive: true, ..base }),
         ]
     }
 

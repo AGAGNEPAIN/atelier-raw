@@ -138,9 +138,7 @@ pub fn differences(shot: &Recipe, recipe: &Recipe) -> Vec<&'static str> {
 /// La recette la plus proche de la prise de vue : sa place dans la liste et ce
 /// qui diffère. Rien au-delà de deux écarts, ni pour une autre simulation.
 pub fn closest<'a>(shot: &Recipe, recipes: impl Iterator<Item = &'a Recipe>) -> Option<(usize, Vec<&'static str>)> {
-    if shot.film.is_none() {
-        return None;
-    }
+    shot.film?;
     recipes
         .enumerate()
         .filter(|(_, r)| r.film == shot.film)

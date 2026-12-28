@@ -3,6 +3,7 @@
 use super::style::{self, MUTED};
 use crate::lang::tr;
 use crate::app::{App, Origin};
+use crate::layer::Layer;
 use egui::{Event, Key, Modifiers};
 
 pub const NONE: Modifiers = Modifiers::NONE;
@@ -40,7 +41,7 @@ pub fn digit(ctx: &egui::Context, modifiers: Modifiers) -> Option<usize> {
 }
 
 /// Les raccourcis, par groupe : touches et action.
-fn lines() -> [(&'static str, Vec<(&'static str, &'static str)>); 6] {
+fn lines() -> [(&'static str, Vec<(&'static str, &'static str)>); 7] {
     [
         (tr("General", "Général"), vec![
             ("⌘1  ⌘2", tr("Computer · Camera", "Ordinateur · Appareil photo")),
@@ -64,6 +65,7 @@ fn lines() -> [(&'static str, Vec<(&'static str, &'static str)>); 6] {
             ("⌘Z  ⌘⇧Z", tr("Undo, redo", "Annuler, rétablir")),
             ("⌘U", tr("Auto adjust the selection", "Réglage auto de la sélection")),
             ("J", tr("Clipping warning", "Alerte zones brûlées et bouchées")),
+            ("W", tr("Next photo waiting for the camera", "Photo suivante en attente de l'appareil")),
         ]),
         (tr("Selection and files", "Sélection et fichiers"), vec![
             ("R  ⇧R", tr("Filter by type, by state", "Filtrer par type, par état")),
@@ -106,6 +108,16 @@ fn lines() -> [(&'static str, Vec<(&'static str, &'static str)>); 6] {
             ("⌘A  ⌘D", tr("Select all, deselect", "Tout sélectionner, désélectionner")),
             ("⌘I  ⏎", tr("Copy to computer", "Copier sur l'ordinateur")),
         ]),
+        (tr("Layers", "Calques"), vec![
+            ("K", tr("Adjustments · Layers", "Réglages · Calques")),
+            ("M  L  ⇧M", tr("Add an oval, linear, subject layer", "Ajouter un calque ovale, linéaire, sujet")),
+            ("N", tr("Next layer", "Calque suivant")),
+            ("V", tr("Inside or around the area", "Dans la zone ou autour")),
+            ("⇧G  ⇧D", tr("Turn the oval or the gradient", "Tourner l'ovale ou le dégradé")),
+            ("O", tr("Show the area", "Montrer la zone")),
+            ("X", tr("Delete the selected layer", "Supprimer le calque choisi")),
+            ("⌘3  ⌘4  ⌘5", tr("Fold Light, Color, Detail", "Replier Lumière, Couleur, Détail")),
+        ]),
     ]
 }
 
@@ -120,7 +132,7 @@ pub fn help(app: &mut App, ctx: &egui::Context) {
         ui.columns(3, |columns| {
             for (n, (title, lines)) in lines().into_iter().enumerate() {
                 // Général et Photo, puis les recettes, puis le reste.
-                let ui = &mut columns[[0, 0, 2, 1, 2, 2][n]];
+                let ui = &mut columns[[0, 0, 2, 1, 2, 2, 2][n]];
                 ui.label(style::caption(&title.to_uppercase()));
                 egui::Grid::new(title).num_columns(2).min_col_width(72.0).spacing([10.0, 3.0]).show(ui, |ui| {
                     for (keys, what) in lines {
@@ -239,6 +251,9 @@ fn photo(app: &mut App, ctx: &egui::Context) {
     if take(ctx, CMD, Key::U) {
         app.auto_adjust();
     }
+    if take(ctx, NONE, Key::W) {
+        app.show_next_waiting();
+    }
     if take(ctx, NONE, Key::J) {
         app.display.clipping = !app.display.clipping;
         app.save_display();
@@ -301,6 +316,37 @@ fn photo(app: &mut App, ctx: &egui::Context) {
     }
     if take(ctx, NONE, Key::C) {
         app.start_crop();
+    }
+    if take(ctx, NONE, Key::M) {
+        app.add_layer(Layer::oval());
+    }
+    if take(ctx, SHIFT, Key::M) {
+        app.add_layer(Layer::subject());
+    }
+    if take(ctx, NONE, Key::L) {
+        app.add_layer(Layer::linear());
+    }
+    if take(ctx, NONE, Key::K) {
+        app.layers.tab ^= true;
+    }
+    if app.layers.tab {
+        if take(ctx, NONE, Key::N) {
+            app.next_layer();
+        }
+        if take(ctx, NONE, Key::V) {
+            app.flip_layer();
+        }
+        for (key, degrees) in [(Key::G, -5.0), (Key::D, 5.0)] {
+            if take(ctx, SHIFT, key) {
+                app.turn_layer(degrees);
+            }
+        }
+        if take(ctx, NONE, Key::O) {
+            app.layers.show_area ^= true;
+        }
+        if take(ctx, NONE, Key::X) {
+            app.remove_layer(app.layers.selected);
+        }
     }
     if take(ctx, NONE, Key::G) {
         app.rotate(3);

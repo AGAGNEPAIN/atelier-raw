@@ -13,9 +13,12 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::sync::Arc;
 
+/// La grande image de la photo choisie, ou pourquoi elle manque.
+pub type Shown = Result<(TextureHandle, raf::Info), String>;
+
 pub enum CardEvent {
     Thumb(u64, Option<ColorImage>),
-    Preview(u64, Result<(ColorImage, raf::Info), String>),
+    Preview(u64, Box<Result<(ColorImage, raf::Info), String>>),
     Progress { done: usize, total: usize, current: String, part: f32 },
     Imported { folder: PathBuf, copied: Vec<PathBuf>, failed: Vec<String>, left: usize },
 }
@@ -39,7 +42,7 @@ pub struct Shelf {
     /// La photo montrée en grand et le début d'une plage (Maj + clic).
     pub current: Option<u64>,
     pub thumbs: HashMap<u64, Option<TextureHandle>>,
-    pub preview: Option<(u64, Result<(TextureHandle, raf::Info), String>)>,
+    pub preview: Option<(u64, Shown)>,
     /// Vignettes demandées et pas encore reçues.
     pub waiting: usize,
     pub importing: Option<(usize, usize, String, f32)>,
@@ -88,7 +91,7 @@ impl Shelf {
                     let img = raf::decode_upright(&jpeg)?;
                     Ok((color(img.thumbnail(1600, 1600)), raf::info(&jpeg)))
                 });
-                let _ = tx.send(CardEvent::Preview(file.id, result));
+                let _ = tx.send(CardEvent::Preview(file.id, Box::new(result)));
                 c.request_repaint();
             }
         });
@@ -240,7 +243,7 @@ impl App {
                 }
                 CardEvent::Preview(id, result) => {
                     if self.shelf.current == Some(id) {
-                        let result = result.map(|(image, info)| (ctx.load_texture("carte", image, TextureOptions::LINEAR), info));
+                        let result = (*result).map(|(image, info)| (ctx.load_texture("carte", image, TextureOptions::LINEAR), info));
                         self.shelf.preview = Some((id, result));
                     }
                 }

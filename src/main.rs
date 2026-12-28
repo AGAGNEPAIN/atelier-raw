@@ -4,12 +4,16 @@
 #[macro_use]
 mod lang;
 mod analysis;
+mod approx;
 mod app;
 mod auto;
 mod camera;
 mod edit;
+mod effects;
 mod folder;
 mod history;
+mod layer;
+mod layers;
 #[cfg(target_os = "macos")]
 mod menu;
 mod output;
@@ -19,6 +23,7 @@ mod recipe;
 mod saved;
 mod shelf;
 mod shot;
+mod thumbs;
 mod ui;
 mod update;
 
@@ -36,6 +41,8 @@ pub struct Options {
     pub camera: bool,
     /// Pour les captures : ouvrir le choix du format des JPEG.
     pub export: bool,
+    /// Pour les captures : poser des calques, `oval`, `linear` et `subject`.
+    pub layer: Option<String>,
 }
 
 fn main() -> eframe::Result {
@@ -49,6 +56,7 @@ fn main() -> eframe::Result {
             Some("--compare") => options.compare = true,
             Some("--camera") => options.camera = true,
             Some("--export") => options.export = true,
+            Some("--layer") => options.layer = args.next().and_then(|n| n.into_string().ok()),
             #[cfg(target_os = "macos")]
             Some("--diagnostic-slot") => {
                 if let Some(slot) = args.next().and_then(|n| n.to_str()?.parse().ok()) {
@@ -142,7 +150,7 @@ fn diagnostic(raf: Option<PathBuf>) {
                 let profile = fuji::shot_profile(&t)?;
                 println!("Profile: {} bytes, {} settings", profile.len(), profile.first().copied().unwrap_or(0));
                 let params: Vec<i32> = profile[0x201.min(profile.len())..]
-                    .chunks_exact(4)
+                    .as_chunks::<4>().0.iter()
                     .map(|c| i32::from_le_bytes([c[0], c[1], c[2], c[3]]))
                     .collect();
                 println!("As-shot settings: {params:?}");

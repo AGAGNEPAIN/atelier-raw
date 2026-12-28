@@ -184,24 +184,6 @@ pub fn merge(library: &mut Vec<Recipe>, incoming: Vec<Recipe>) -> usize {
     added
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn imported_recipes_never_replace_mine() {
-        let named = |name: &str, film| Recipe { name: name.into(), film: Some(film), ..Default::default() };
-        let mut library = vec![named("A", 1)];
-        let file = serde_json::to_string(&[named("A", 1), named("A", 2), named("B", 3)]).unwrap();
-        assert_eq!(merge(&mut library, parse_file(&file).unwrap()), 2);
-        let names: Vec<_> = library.iter().map(|r| (r.name.as_str(), r.film.unwrap())).collect();
-        assert_eq!(names, [("A", 1), ("A (2)", 2), ("B", 3)]);
-        // Réimporter le même fichier n'ajoute rien.
-        assert_eq!(merge(&mut library, parse_file(&file).unwrap()), 0);
-        assert!(parse_file("{}").is_err() && parse_file("bonjour").is_err());
-    }
-}
-
 /// Android ne donne pas de dossier de données au code natif : l'application le fournit.
 #[cfg(target_os = "android")]
 pub static ANDROID_DATA: std::sync::OnceLock<PathBuf> = std::sync::OnceLock::new();
@@ -252,4 +234,22 @@ pub fn save_library(recipes: &[Recipe]) -> Result<(), String> {
     std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
     let json = serde_json::to_string_pretty(recipes).map_err(|e| e.to_string())?;
     std::fs::write(dir.join("recettes.json"), json).map_err(|e| e.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn imported_recipes_never_replace_mine() {
+        let named = |name: &str, film| Recipe { name: name.into(), film: Some(film), ..Default::default() };
+        let mut library = vec![named("A", 1)];
+        let file = serde_json::to_string(&[named("A", 1), named("A", 2), named("B", 3)]).unwrap();
+        assert_eq!(merge(&mut library, parse_file(&file).unwrap()), 2);
+        let names: Vec<_> = library.iter().map(|r| (r.name.as_str(), r.film.unwrap())).collect();
+        assert_eq!(names, [("A", 1), ("A (2)", 2), ("B", 3)]);
+        // Réimporter le même fichier n'ajoute rien.
+        assert_eq!(merge(&mut library, parse_file(&file).unwrap()), 0);
+        assert!(parse_file("{}").is_err() && parse_file("bonjour").is_err());
+    }
 }

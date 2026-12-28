@@ -37,6 +37,11 @@ impl Previews {
         }
     }
 
+    /// Vrai si le rendu de ces réglages est gardé.
+    pub fn get_ready(&self, path: &Path, settings: &Recipe) -> bool {
+        self.entries.iter().any(|e| e.path == path && e.recipe == *settings)
+    }
+
     pub fn get(&mut self, path: &Path, recipe: &Recipe) -> Option<Arc<Vec<u8>>> {
         let i = self.entries.iter().position(|e| e.path == path && e.recipe == *recipe)?;
         let entry = self.entries.remove(i);

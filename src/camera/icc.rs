@@ -137,11 +137,10 @@ define_class!(
         #[unsafe(method(deviceDidBecomeReadyWithCompleteContentCatalog:))]
         fn catalog(&self, _c: &ICDevice) {
             DEVICE.with(|d| {
-                if let Some(c) = d.borrow().as_ref() {
-                    if let Some(files) = unsafe { c.mediaFiles() } {
+                if let Some(c) = d.borrow().as_ref()
+                    && let Some(files) = unsafe { c.mediaFiles() } {
                         self.add(c, &files);
                     }
-                }
             });
             self.ivars().status.lock().unwrap().listing = 100;
         }

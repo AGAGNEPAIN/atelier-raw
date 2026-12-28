@@ -108,10 +108,47 @@ pub fn orientation(jpeg: &[u8]) -> u32 {
         .unwrap_or(1)
 }
 
-/// Décode un JPEG et le remet à l'endroit.
-pub fn decode_upright(jpeg: &[u8]) -> Result<DynamicImage, String> {
-    let img = image::load_from_memory(jpeg).map_err(|e| e.to_string())?;
-    Ok(match orientation(jpeg) {
+/// Assez pour le bloc Exif, qui ouvre le JPEG et ne dépasse pas 64 Ko.
+const HEAD: u64 = 128 * 1024;
+
+/// Le début du JPEG d'une photo, sans lire le reste.
+fn jpeg_head(path: &Path) -> Option<Vec<u8>> {
+    let mut file = std::fs::File::open(path).ok()?;
+    if is_raf(path) {
+        let mut head = [0u8; 92];
+        file.read_exact(&mut head).ok()?;
+        let offset = u32::from_be_bytes([head[84], head[85], head[86], head[87]]);
+        file.seek(SeekFrom::Start(offset.into())).ok()?;
+    }
+    let mut bytes = Vec::new();
+    file.take(HEAD).read_to_end(&mut bytes).ok()?;
+    Some(bytes)
+}
+
+/// La petite image (160 pixels) que l'appareil range dans l'Exif, remise à
+/// l'endroit et sans ses bandes noires, avec les informations de prise de vue.
+/// Quelques millisecondes, contre des dizaines pour décoder la photo.
+pub fn quick_thumbnail(path: &Path) -> Option<(DynamicImage, Info)> {
+    let head = jpeg_head(path)?;
+    let x = exif_of(&head)?;
+    let number = |tag, ifd| x.get_field(tag, ifd)?.value.get_uint(0);
+    let at = number(exif::Tag::JPEGInterchangeFormat, exif::In::THUMBNAIL)? as usize;
+    let length = number(exif::Tag::JPEGInterchangeFormatLength, exif::In::THUMBNAIL)? as usize;
+    let mut image = image::load_from_memory(x.buf().get(at..at.checked_add(length)?)?).ok()?;
+    // La vignette est en 4:3 quelle que soit la photo : le surplus est noir.
+    if let (Some(w), Some(h)) = (number(exif::Tag::PixelXDimension, exif::In::PRIMARY), number(exif::Tag::PixelYDimension, exif::In::PRIMARY)) {
+        let (tw, th) = (image.width(), image.height());
+        let shown = (tw as f32 * h as f32 / w.max(1) as f32).round() as u32;
+        if shown > 0 && shown < th {
+            image = image.crop_imm(0, (th - shown).div_ceil(2), tw, shown - shown % 2);
+        }
+    }
+    let turn = number(exif::Tag::Orientation, exif::In::PRIMARY).unwrap_or(1);
+    Some((upright(image, turn), info(&head)))
+}
+
+fn upright(img: DynamicImage, orientation: u32) -> DynamicImage {
+    match orientation {
         2 => img.fliph(),
         3 => img.rotate180(),
         4 => img.flipv(),
@@ -120,5 +157,32 @@ pub fn decode_upright(jpeg: &[u8]) -> Result<DynamicImage, String> {
         7 => img.rotate270().fliph(),
         8 => img.rotate270(),
         _ => img,
-    })
+    }
+}
+
+/// Décode un JPEG et le remet à l'endroit.
+pub fn decode_upright(jpeg: &[u8]) -> Result<DynamicImage, String> {
+    let img = image::load_from_memory(jpeg).map_err(|e| e.to_string())?;
+    Ok(upright(img, orientation(jpeg)))
+}
+
+#[cfg(test)]
+mod timing {
+    use super::*;
+
+    /// À lancer à la main : `PHOTOS=dossier cargo test --release thumbnails_are_quick -- --ignored --nocapture`.
+    #[test]
+    #[ignore]
+    fn thumbnails_are_quick() {
+        let folder = std::env::var("PHOTOS").expect("PHOTOS");
+        let files: Vec<_> = std::fs::read_dir(folder).unwrap().flatten().map(|e| e.path()).filter(|p| is_supported(p)).collect();
+        let start = std::time::Instant::now();
+        let sizes: std::collections::BTreeSet<_> = files.iter().filter_map(|p| quick_thumbnail(p)).map(|(i, _)| (i.width(), i.height())).collect();
+        println!("small: {} files in {:?}, sizes {sizes:?}", files.len(), start.elapsed());
+        let start = std::time::Instant::now();
+        for path in files.iter().take(10) {
+            let _ = decode_upright(&jpeg_bytes(path).unwrap()).unwrap().thumbnail(320, 320);
+        }
+        println!("sharp: 10 files in {:?}", start.elapsed());
+    }
 }

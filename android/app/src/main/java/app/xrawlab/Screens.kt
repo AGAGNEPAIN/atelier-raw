@@ -87,6 +87,9 @@ class Developing(val photos: List<Photo>) {
     var shown by mutableIntStateOf(0)
     var recipe by mutableStateOf(JSONObject().put("name", ""))
     var cropping by mutableStateOf(false)
+    var adjusting by mutableStateOf(false)
+    /** Un curseur est tenu : l'appareil attend qu'on le lâche. */
+    var sliding by mutableStateOf(false)
 }
 
 /** Comment brancher l'appareil, pour chaque usage. */
@@ -164,6 +167,7 @@ private fun App(model: Model) {
         when {
             editing != null -> editing = null
             developing?.cropping == true -> developing?.cropping = false
+            developing?.adjusting == true -> developing?.adjusting = false
             developing != null -> developing = null
             else -> importing = false
         }
@@ -301,7 +305,7 @@ private fun App(model: Model) {
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
             if (place == Place.PHOTOS || place == Place.RECIPES || place == Place.IMPORT) CameraStatus(model) { help = true }
-            AnimatedVisibility(model.busy != null) {
+            AnimatedVisibility(model.busy != null && place != Place.DEVELOP) {
                 Column {
                     LinearProgressIndicator(Modifier.fillMaxWidth())
                     Text(model.busy.orEmpty(), Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.bodySmall, color = if (dark) Color.LightGray else MaterialTheme.colorScheme.onSurfaceVariant)

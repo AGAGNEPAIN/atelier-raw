@@ -53,6 +53,18 @@ pub fn top_bar(app: &mut App, ui: &mut egui::Ui) {
             tr("Connect the camera with USB. Connection mode to choose on the camera:\n• browse the photos on the card: “USB CARD READER”\n• develop: “USB RAW CONV./BACKUP RESTORE”", "Branchez l'appareil en USB. Mode de connexion à choisir sur l'appareil :\n• voir les photos de la carte : « USB CARD READER »\n• développer : « USB RAW CONV./BACKUP RESTORE »"),
         );
 
+        // Ce qui attend l'appareil, visible d'où que l'on soit.
+        let waiting = app.waiting().len();
+        if waiting > 0 {
+            ui.add_space(6.0);
+            let text = tf!("{}  {waiting} waiting for the camera", "{}  {waiting} en attente de l'appareil", icon::HOURGLASS);
+            let pill = egui::Button::new(RichText::new(text).color(ACCENT).size(12.0)).fill(CARD).corner_radius(12);
+            let why = tr("Photos whose settings will show once the camera is connected in RAW conversion mode. Click to see the next one (W).", "Photos dont les réglages apparaîtront quand l'appareil sera branché en mode conversion RAW. Cliquez pour voir la suivante (W).");
+            if ui.add(pill).on_hover_text(why).clicked() {
+                app.show_next_waiting();
+            }
+        }
+
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             if !app.camera_view {
                 let targets = app.targets();
@@ -492,9 +504,13 @@ pub fn filmstrip(app: &mut App, ui: &mut egui::Ui) {
                 }
                 // La recette n'est pas encore rendue sur cette vignette.
                 if rendered.is_none() && !settings.is_empty() && raf::is_raf(path) {
+                    if app.waits(path) {
+                        response.clone().on_hover_text(tr("Waiting for the camera", "En attente de l'appareil"));
+                    }
                     let at = egui::pos2(rect.right() - 13.0, rect.top() + 13.0);
                     painter.circle_filled(at, 8.0, Color32::from_black_alpha(190));
-                    painter.text(at, Align2::CENTER_CENTER, icon::HOURGLASS, FontId::proportional(10.0), TEXT);
+                    let color = if app.waits(path) { ACCENT } else { TEXT };
+                    painter.text(at, Align2::CENTER_CENTER, icon::HOURGLASS, FontId::proportional(10.0), color);
                 }
                 let name = path.file_name().unwrap_or_default().to_string_lossy();
                 painter.text(

@@ -10,6 +10,8 @@ use egui::{pos2, vec2, Color32, Pos2, Rect, RichText, Sense, Stroke, StrokeKind,
 
 /// Plus petit cadre autorisé, en fraction de l'image.
 const MIN_FRAME: f32 = 0.05;
+/// Durée du fondu entre l'imitation et le rendu de l'appareil, en secondes.
+const FADE: f32 = 0.25;
 
 const RATIOS: &[(&str, f32)] = &[
     ("3:2", 1.5),
@@ -44,7 +46,11 @@ pub(super) fn source_uv(size: Vec2, edit: &Edit, u: f32, v: f32) -> Pos2 {
 }
 
 /// Dessine la partie `frame` de l'image tournée dans `rect`.
-fn paint_region(painter: &egui::Painter, rect: Rect, texture: &TextureHandle, edit: &Edit, frame: Frame) {
+pub(super) fn paint_region(painter: &egui::Painter, rect: Rect, texture: &TextureHandle, edit: &Edit, frame: Frame) {
+    paint_tinted(painter, rect, texture, edit, frame, Color32::WHITE);
+}
+
+fn paint_tinted(painter: &egui::Painter, rect: Rect, texture: &TextureHandle, edit: &Edit, frame: Frame, tint: Color32) {
     let mut mesh = egui::Mesh::with_texture(texture.id());
     let size = texture.resolution_vec2();
     for (p, u, v) in [
@@ -54,7 +60,7 @@ fn paint_region(painter: &egui::Painter, rect: Rect, texture: &TextureHandle, ed
         (rect.left_bottom(), 0.0, 1.0),
     ] {
         let uv = source_uv(size, edit, frame.x + u * frame.w, frame.y + v * frame.h);
-        mesh.vertices.push(egui::epaint::Vertex { pos: p, uv, color: Color32::WHITE });
+        mesh.vertices.push(egui::epaint::Vertex { pos: p, uv, color: tint });
     }
     mesh.indices = vec![0, 1, 2, 0, 2, 3];
     painter.add(mesh);
@@ -182,18 +188,37 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         }
     };
 
-    let o = oriented_size(picture.texture.resolution_vec2(), &edit);
+    let approximation = app.approximation.as_ref().map(|a| a.texture.clone()).filter(|_| !app.show_before);
+    let fading = app.fading.as_ref().filter(|(p, _, since)| *p == path && since.elapsed().as_secs_f32() < FADE).map(|(_, t, since)| (t.clone(), 1.0 - since.elapsed().as_secs_f32() / FADE));
+    let caption = if approximation.is_some() { tr("Approximate preview", "Aperçu approché") } else { caption };
+    // Avec un calque, l'image composée remplace le rendu.
+    let layered = app.layers.picture(&path).filter(|_| !app.show_before);
+    let caption = layered.as_ref().map_or(caption, |(_, note)| *note);
+
+    // Les réglages que l'appareil n'a pas pu rendre : le dire sur l'image.
+    let waits = !app.show_before && app.waits(&path);
+    let caption = match () {
+        _ if !waits => caption,
+        _ if layered.is_some() => tr("With layers — waiting for the camera", "Avec calques — en attente de l'appareil"),
+        _ if approximation.is_some() => tr("Approximate preview — waiting for the camera", "Aperçu approché — en attente de l'appareil"),
+        _ if developed.is_some() => tr("Previous rendering — waiting for the camera", "Rendu précédent — en attente de l'appareil"),
+        _ => tr("As shot — waiting for the camera to show your settings", "Image de prise de vue — en attente de l'appareil pour montrer vos réglages"),
+    };
+    let texture_size = picture.texture.resolution_vec2();
+    let o = oriented_size(texture_size, &edit);
     let shown = vec2(o.x * edit.frame.w, o.y * edit.frame.h);
+    let held = |p: &Picture| (p.texture.clone(), p.detail.clone(), p.clip.clone());
+    let full_width = picture.full[0] as f32;
     // Côte à côte : même cadrage et même taille des deux côtés, seul le rendu change.
-    let panes: Vec<(&str, &Picture)> = if app.compare {
+    let panes: Vec<(&str, _)> = if app.compare {
         let Some((_, Ok(original))) = app.original.as_ref().filter(|(p, _)| *p == path) else {
             ui.centered_and_justified(|ui| ui.spinner());
             return;
         };
-        let caption = if settings.is_empty() { tr("No recipe applied", "Aucune recette appliquée") } else { caption };
-        vec![(tr("Original", "Original"), original), (caption, picture)]
+        let caption = if settings.is_empty() && layered.is_none() { tr("No recipe applied", "Aucune recette appliquée") } else { caption };
+        vec![(tr("Original", "Original"), held(original)), (caption, held(picture))]
     } else {
-        vec![(caption, picture)]
+        vec![(caption, held(picture))]
     };
 
     const GAP: f32 = 10.0;
@@ -208,7 +233,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
         })
         .collect();
     let fitted = fit(spaces[0], shown).size();
-    let pixels = shown.x * picture.full[0] as f32 / picture.texture.resolution_vec2().x;
+    let pixels = shown.x * full_width / texture_size.x;
     let native = pixels / ui.ctx().pixels_per_point() / fitted.x;
     let max_zoom = (native * 4.0).max(8.0);
 
@@ -218,7 +243,13 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
     }
     for (i, space) in spaces.iter().enumerate() {
         let response = ui.interact(*space, ui.scope_id().with(("photo", i)), Sense::click_and_drag());
-        if response.dragged() {
+        // Sur le rendu, les poignées du calque passent avant le déplacement.
+        let size = fitted * zoom;
+        let grabbed = i + 1 == spaces.len() && !app.show_before && {
+            let rect = Rect::from_center_size(space.center() + pan * size, size);
+            super::layers::interact(app, &response, &path, super::layers::Map::new(texture_size, &edit, rect), zoom)
+        };
+        if response.dragged() && !grabbed {
             pan += response.drag_delta() / (fitted * zoom);
         }
         if let Some(pointer) = response.hover_pos() {
@@ -244,18 +275,32 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
 
     let size = fitted * zoom;
     let clipping = app.display.clipping;
-    for ((caption, picture), space) in panes.into_iter().zip(spaces) {
+    for ((caption, (small, detail, clip)), space) in panes.into_iter().zip(spaces) {
         let corner = pos2(space.left(), space.top() - title);
         let heading = Rect::from_min_size(corner, vec2(space.width(), title));
-        ui.painter_at(heading).text(corner, egui::Align2::LEFT_TOP, caption, egui::FontId::proportional(11.5), MUTED);
+        // Le rendu est à droite quand l'original est à côté.
+        let color = if waits && (!app.compare || space.left() > area.left() + 1.0) { ACCENT } else { MUTED };
+        ui.painter_at(heading).text(corner, egui::Align2::LEFT_TOP, caption, egui::FontId::proportional(11.5), color);
         let rect = Rect::from_center_size(space.center() + pan * size, size);
         // La pleine définition dès que la réduite serait agrandie.
-        let reduced = oriented_size(picture.texture.resolution_vec2(), &edit).x * edit.frame.w;
+        let reduced = oriented_size(small.resolution_vec2(), &edit).x * edit.frame.w;
         let sharp = size.x * ui.ctx().pixels_per_point() > reduced;
-        let texture = picture.detail.as_ref().filter(|_| sharp).unwrap_or(&picture.texture);
+        let texture = detail.as_ref().filter(|_| sharp).unwrap_or(&small);
+        // L'imitation ne remplace que le rendu, pas l'original à côté.
+        let rendered = !app.compare || space.left() > area.left() + 1.0;
+        let texture = approximation.as_ref().filter(|_| rendered).unwrap_or(texture);
+        let texture = layered.as_ref().filter(|_| rendered).map_or(texture, |(t, _)| t);
         paint_region(&ui.painter_at(space), rect, texture, &edit, edit.frame);
-        if let Some(clip) = picture.clip.as_ref().filter(|_| clipping) {
+        if let Some((old, alpha)) = fading.as_ref().filter(|_| rendered) {
+            paint_tinted(&ui.painter_at(space), rect, old, &edit, edit.frame, Color32::WHITE.gamma_multiply(*alpha));
+            ui.ctx().request_repaint();
+        }
+        if let Some(clip) = clip.as_ref().filter(|_| clipping && approximation.is_none() && layered.is_none()) {
             paint_region(&ui.painter_at(space), rect, clip, &edit, edit.frame);
+        }
+        if rendered && !app.show_before {
+            let map = super::layers::Map::new(texture_size, &edit, rect);
+            super::layers::draw(app, &ui.painter_at(space), &path, map);
         }
     }
 }
@@ -382,12 +427,11 @@ fn crop_view(app: &mut App, ui: &mut egui::Ui) {
                 turned = true;
             }
         }
-        if turned {
-            if let Some(r) = tool.ratio {
+        if turned
+            && let Some(r) = tool.ratio {
                 let o = oriented_size(full, &tool.edit);
                 tool.edit.frame = ratio_frame(r, o.x / o.y);
             }
-        }
         let left = keys::take(ui.ctx(), NONE, egui::Key::G);
         if ui.button(tr("Quarter turn", "Quart de tour")).on_hover_text(tr("D (G: the other way)", "D (G : dans l'autre sens)")).clicked() || keys::take(ui.ctx(), NONE, egui::Key::D) || left {
             tool.edit.quarters = (tool.edit.quarters + if left { 3 } else { 1 }) % 4;
@@ -453,13 +497,12 @@ fn crop_view(app: &mut App, ui: &mut egui::Ui) {
     }
 
     let response = ui.interact(area.expand(12.0), ui.scope_id().with("crop"), Sense::drag());
-    if response.drag_started() {
-        if let Some(p) = ui.input(|i| i.pointer.press_origin()) {
+    if response.drag_started()
+        && let Some(p) = ui.input(|i| i.pointer.press_origin()) {
             let near = handles.iter().find(|(_, h)| h.distance(p) < 16.0).map(|(h, _)| *h);
             let hit = near.or_else(|| frame.contains(p).then_some(0));
             tool.drag = hit.map(|h| (h, tool.edit.frame, p));
         }
-    }
     if let (Some((handle, start, origin)), Some(p)) = (tool.drag, response.interact_pointer_pos()) {
         let delta = vec2((p.x - origin.x) / shown.width(), (p.y - origin.y) / shown.height());
         tool.edit.frame = resize(start, handle, delta, tool.ratio, o.x / o.y);

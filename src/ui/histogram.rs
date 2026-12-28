@@ -14,7 +14,11 @@ const SAMPLES: (usize, usize) = (240, 160);
 fn measure(app: &App) -> Option<Histogram> {
     let path = app.current_path()?;
     let edit = app.edit_of(&path);
-    let sample = app.displayed()?.sample.as_ref()?;
+    let layered = app.layers.sample(&path).filter(|_| !app.show_before);
+    let sample = match layered {
+        Some(sample) => sample,
+        None => app.displayed()?.sample.as_ref()?,
+    };
     let [w, h] = sample.resolution();
     let mut histogram = Histogram::default();
     for j in 0..SAMPLES.1 {
@@ -30,7 +34,8 @@ fn measure(app: &App) -> Option<Histogram> {
     Some(histogram)
 }
 
-pub fn show(app: &mut App, ui: &mut egui::Ui) {
+/// `auto` : proposer aussi le réglage automatique.
+pub fn show(app: &mut App, ui: &mut egui::Ui, auto: bool) {
     // Vide pendant le chargement, pour que le panneau ne saute pas.
     let histogram = measure(app).unwrap_or_default();
     let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), 72.0), Sense::hover());
@@ -71,6 +76,10 @@ pub fn show(app: &mut App, ui: &mut egui::Ui) {
             }
         });
     });
+    if !auto {
+        ui.add_space(6.0);
+        return;
+    }
     let targets = app.auto_targets().len();
     let text = match targets {
         0 | 1 => tf!("{}  Auto adjust", "{}  Réglage auto", icon::MAGIC_WAND),

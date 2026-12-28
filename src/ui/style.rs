@@ -101,6 +101,12 @@ pub fn tool(ui: &mut egui::Ui, glyph: &str, name: &str, selected: bool, enabled:
     ui.add_enabled(enabled, button).on_hover_text(name).on_disabled_hover_text(name)
 }
 
+/// Laisse à droite la place de la barre de défilement, qui flotte sur le
+/// contenu : elle ne passe plus sur les curseurs.
+pub fn clear(ui: &mut egui::Ui, add: impl FnOnce(&mut egui::Ui)) {
+    egui::Frame::new().inner_margin(Margin { right: 10, ..Margin::ZERO }).show(ui, add);
+}
+
 /// Section qui se replie. Le point signale un réglage modifié, même replié.
 pub fn section(ui: &mut egui::Ui, title: &str, open: bool, changed: bool, toggle: bool, add: impl FnOnce(&mut egui::Ui)) {
     let id = ui.make_persistent_id(title);
@@ -147,22 +153,27 @@ pub fn slider(
     format: impl Fn(f32) -> String,
 ) -> Change {
     let mut change = Change::Same;
-    ui.horizontal(|ui| {
-        ui.set_height(18.0);
-        ui.label(RichText::new(label).color(if value.is_some() { TEXT } else { MUTED }));
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            let Some(v) = value else {
-                let text = shot.map_or_else(|| tr("as shot", "prise de vue").to_string(), &format);
-                ui.label(RichText::new(text).color(MUTED)).on_hover_text(tr("Setting used when shooting", "Réglage de la prise de vue"));
-                return;
-            };
-            ui.label(format(v));
-            let reset = egui::Button::new(RichText::new(icon::ARROW_U_UP_LEFT).size(12.0).color(MUTED)).frame(false);
-            if ui.add(reset).on_hover_text(tr("Back to the as-shot setting", "Revenir au réglage de prise de vue")).clicked() {
-                change = Change::Reset;
-            }
-        });
-    });
+    // Peint à hauteur fixe : la flèche qui apparaît ne déplace pas le curseur.
+    let (row, _) = ui.allocate_exact_size(vec2(ui.available_width(), 18.0), Sense::hover());
+    let font = egui::TextStyle::Body.resolve(ui.style());
+    let color = if value.is_some() { TEXT } else { MUTED };
+    ui.painter().text(row.left_center(), egui::Align2::LEFT_CENTER, label, font.clone(), color);
+    let text = match value {
+        Some(v) => format(v),
+        None => shot.map_or_else(|| tr("as shot", "prise de vue").to_string(), &format),
+    };
+    let written = ui.painter().text(row.right_center(), egui::Align2::RIGHT_CENTER, text, font, color);
+    if value.is_none() {
+        ui.interact(written, ui.scope_id().with((label, "shot")), Sense::hover()).on_hover_text(tr("Setting used when shooting", "Réglage de la prise de vue"));
+    } else {
+        let at = egui::Rect::from_center_size(pos2(written.left() - 14.0, row.center().y), vec2(18.0, 18.0));
+        let reset = ui.interact(at, ui.scope_id().with((label, "reset")), Sense::click());
+        let color = if reset.hovered() { TEXT } else { MUTED };
+        ui.painter().text(at.center(), egui::Align2::CENTER_CENTER, icon::ARROW_U_UP_LEFT, egui::FontId::proportional(12.0), color);
+        if reset.on_hover_text(tr("Back to the as-shot setting", "Revenir au réglage de prise de vue")).clicked() {
+            change = Change::Reset;
+        }
+    }
     let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 16.0), Sense::click_and_drag());
     let track = rect.shrink2(vec2(6.0, 0.0));
     let at = |v: f32| track.left() + (v.clamp(lo, hi) - lo) / (hi - lo) * track.width();
@@ -182,11 +193,10 @@ pub fn slider(
     painter.circle_filled(knob, radius, fill);
     if response.double_clicked() {
         change = Change::Reset;
-    } else if response.clicked() || response.dragged() {
-        if let Some(p) = response.interact_pointer_pos() {
+    } else if (response.clicked() || response.dragged())
+        && let Some(p) = response.interact_pointer_pos() {
             let v = lo + ((p.x - track.left()) / track.width()).clamp(0.0, 1.0) * (hi - lo);
             change = Change::Set(((v / step).round() * step).clamp(lo, hi));
         }
-    }
     change
 }

@@ -3,6 +3,7 @@
 
 use crate::app::Photo;
 use crate::edit::Edit;
+use crate::layer::Layer;
 use crate::recipe::Recipe;
 use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
@@ -21,6 +22,8 @@ struct Entry {
     settings: Recipe,
     #[serde(default)]
     edit: Edit,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    layers: Vec<Layer>,
 }
 
 pub fn load(file: &Path) -> (Photos, Sizes) {
@@ -37,7 +40,7 @@ pub fn load(file: &Path) -> (Photos, Sizes) {
             continue;
         }
         sizes.insert(e.path.clone(), e.size);
-        photos.insert(e.path, Photo { settings: e.settings, edit: e.edit });
+        photos.insert(e.path, Photo { settings: e.settings, edit: e.edit, layers: e.layers });
     }
     (photos, sizes)
 }
@@ -50,7 +53,7 @@ pub fn save(file: &Path, photos: &Photos, sizes: &mut Sizes) -> Result<(), Strin
                 sizes.insert(path.clone(), m.len());
             }
             let size = sizes.get(path).copied().unwrap_or(0);
-            Entry { path: path.clone(), size, settings: photo.settings.clone(), edit: photo.edit }
+            Entry { path: path.clone(), size, settings: photo.settings.clone(), edit: photo.edit, layers: photo.layers.clone() }
         })
         .collect();
     entries.sort_by(|a, b| a.path.cmp(&b.path));
@@ -78,6 +81,7 @@ mod tests {
         let photo = Photo {
             settings: Recipe { film: Some(11), exposure: Some(333), ..Default::default() },
             edit: Edit { quarters: 1, angle: 1.5, frame: Frame { x: 0.1, y: 0.2, w: 0.5, h: 0.6 } },
+            layers: vec![Layer::oval(), Layer::subject()],
         };
         let photos: Photos = [&kept, &replaced, &away].into_iter().map(|p| (p.clone(), photo.clone())).collect();
         let file = dir.join("retouches.json");
