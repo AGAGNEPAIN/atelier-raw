@@ -11,6 +11,10 @@ mod lang;
 mod approx;
 #[path = "../../../src/edit.rs"]
 mod edit;
+#[path = "../../../src/effects.rs"]
+mod effects;
+#[path = "../../../src/layer.rs"]
+mod layer;
 #[path = "../../../src/output.rs"]
 mod output;
 #[path = "../../../src/raf.rs"]

@@ -4,7 +4,7 @@
 use crate::lang::tr;
 
 use crate::app::App;
-use crate::layer::{self, Layer, Shape};
+use crate::layer::{Layer, Shape};
 use crate::raf;
 use crate::recipe::Recipe;
 use egui::{ColorImage, TextureHandle, TextureOptions};
@@ -172,7 +172,7 @@ impl Layers {
         std::thread::spawn(move || {
             let found = raf::jpeg_bytes(&path)
                 .and_then(|jpeg| raf::decode_upright(&jpeg))
-                .and_then(|img| layer::detect(&img.thumbnail(DETECT_SIZE, DETECT_SIZE).to_rgb8()));
+                .and_then(|img| crate::detect::detect(&img.thumbnail(DETECT_SIZE, DETECT_SIZE).to_rgb8()));
             let _ = done.send(Done::Subjects(path, found));
             ctx.request_repaint();
         });

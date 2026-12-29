@@ -87,9 +87,24 @@ class Developing(val photos: List<Photo>) {
     var shown by mutableIntStateOf(0)
     var recipe by mutableStateOf(JSONObject().put("name", ""))
     var cropping by mutableStateOf(false)
+    var layering by mutableStateOf(false)
     var adjusting by mutableStateOf(false)
+        private set
+    /** La recette à l'ouverture des réglages, rendue par « Annuler ». */
+    private var before = recipe
     /** Un curseur est tenu : l'appareil attend qu'on le lâche. */
     var sliding by mutableStateOf(false)
+
+    fun adjust() {
+        if (!adjusting) before = recipe
+        adjusting = true
+    }
+
+    fun endAdjust(keep: Boolean) {
+        if (!keep) recipe = before
+        sliding = false
+        adjusting = false
+    }
 }
 
 /** Comment brancher l'appareil, pour chaque usage. */
@@ -167,7 +182,8 @@ private fun App(model: Model) {
         when {
             editing != null -> editing = null
             developing?.cropping == true -> developing?.cropping = false
-            developing?.adjusting == true -> developing?.adjusting = false
+            developing?.layering == true -> developing?.layering = false
+            developing?.adjusting == true -> developing?.endAdjust(false)
             developing != null -> developing = null
             else -> importing = false
         }

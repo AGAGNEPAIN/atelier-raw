@@ -19,6 +19,7 @@ import java.util.concurrent.Executors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -29,6 +30,10 @@ internal const val PERMISSION = "app.xrawlab.USB"
 private const val PICTURES_KEPT = 200L shl 20
 
 private val WORK = setOf("export.jpg", "move", "add", "import", "work")
+
+/** Débuts des noms de fichiers : images qu'on garde, et restes à effacer. */
+private val PICTURES = listOf("shot-", "cut-", "card-", "layers-")
+private val LEFTOVERS = listOf("developed-", "head", "part", "subject-", "compose")
 
 class Model(app: Application) : AndroidViewModel(app) {
     internal val context: Context get() = getApplication()
@@ -74,6 +79,18 @@ class Model(app: Application) : AndroidViewModel(app) {
     /** Pour chaque photo, son dernier rendu et la recette qui l'a donné. */
     val latest = mutableStateMapOf<String, Pair<File, JSONObject>>()
 
+    /** Les calques, par photo. */
+    internal val layered = mutableStateMapOf<String, List<Layer>>().apply {
+        runCatching {
+            val saved = JSONObject(settings.getString("layers", "{}")!!)
+            saved.keys().forEach { uri -> put(uri, saved.getJSONArray(uri).objects().map(Layer::from)) }
+        }
+    }
+
+    /** Les sujets trouvés depuis le lancement, par photo ; une détection à la fois. */
+    internal val subjects = mutableStateMapOf<String, Found>()
+    internal val detecting = Mutex()
+
     /** Les recadrages, par photo ; gardés d'un lancement à l'autre. */
     internal val crops = mutableStateMapOf<String, Crop>().apply {
         runCatching {
@@ -112,10 +129,9 @@ class Model(app: Application) : AndroidViewModel(app) {
      */
     private fun clearCache() {
         val (pictures, leftovers) = context.cacheDir.listFiles().orEmpty().partition { file ->
-            listOf("shot-", "cut-", "card-").any(file.name::startsWith)
+            PICTURES.any(file.name::startsWith)
         }
-        leftovers.filter { it.name.startsWith("developed-") || it.name.startsWith("head") || it.name.startsWith("part") || it.name in WORK }
-            .forEach { it.deleteRecursively() }
+        leftovers.filter { file -> LEFTOVERS.any(file.name::startsWith) || file.name in WORK }.forEach { it.deleteRecursively() }
         var kept = 0L
         pictures.sortedByDescending { it.lastModified() }.forEach {
             kept += it.length()

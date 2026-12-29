@@ -5,6 +5,7 @@ use crate::camera::card::{self, CardFile};
 use crate::camera::{Transport, backups, fuji};
 use crate::edit::{self, Edit};
 use crate::lang::{self, tr};
+use crate::layer::{self, Layer};
 use crate::output::Output;
 use crate::ptp::{self, Pipe, Ptp, PtpCard};
 use crate::raf;
@@ -69,6 +70,70 @@ fn edit_of(request: &Value) -> Result<Edit, String> {
         Value::Null => Ok(Edit::default()),
         edit => serde_json::from_value(edit.clone()).map_err(|e| e.to_string()),
     }
+}
+
+fn layers_of(request: &Value) -> Result<Vec<Layer>, String> {
+    match &request["layers"] {
+        Value::Null => Ok(Vec::new()),
+        layers => serde_json::from_value(layers.clone()).map_err(|e| e.to_string()),
+    }
+}
+
+/// Les masques des sujets, trouvés par le téléphone : un octet par pixel.
+fn subjects_of(request: &Value) -> Result<Vec<image::GrayImage>, String> {
+    request["subjects"].as_array().into_iter().flatten().map(|one| {
+        let bytes = std::fs::read(text(one, "path")?).map_err(|e| e.to_string())?;
+        image::GrayImage::from_raw(number(one, "w") as u32, number(one, "h") as u32, bytes).ok_or_else(|| "bad mask".to_string())
+    }).collect()
+}
+
+/// La dernière image décodée pour les calques : un curseur la redemande sans cesse.
+static BASE: Mutex<Option<(String, image::RgbImage)>> = Mutex::new(None);
+
+/// L'image à retoucher, au plus `edge` pixels, avec l'imitation des réglages
+/// `to` quand elle n'a été développée qu'avec `from`.
+fn base_picture(request: &Value) -> Result<image::RgbImage, String> {
+    let path = text(request, "picture")?;
+    let edge = number(request, "edge") as u32;
+    let bytes = std::fs::read(path).map_err(|e| e.to_string())?;
+    let key = format!("{path}|{}|{edge}|{}{}{}", bytes.len(), request["shot"], request["from"], request["to"]);
+    let mut kept = BASE.lock().map_err(|_| "internal error".to_string())?;
+    if let Some((_, image)) = kept.as_ref().filter(|k| k.0 == key) {
+        return Ok(image.clone());
+    }
+    let whole = raf::decode_upright(&bytes)?;
+    let mut image = match edge > 0 && whole.width().max(whole.height()) > edge {
+        true => whole.thumbnail(edge, edge).to_rgb8(),
+        false => whole.to_rgb8(),
+    };
+    if !request["to"].is_null() {
+        let read = |key: &str| serde_json::from_value::<Recipe>(request[key].clone()).unwrap_or_default();
+        if let Some(look) = approx::look(&read("shot"), &read("from"), &read("to")) {
+            image.pixels_mut().for_each(|p| p.0 = look.apply(p.0));
+        }
+    }
+    *kept = Some((key, image.clone()));
+    Ok(image)
+}
+
+/// L'image avec ses calques, pour l'écran. `red` : le calque dont la zone est
+/// montrée en rouge.
+fn layered(request: &Value) -> Result<Value, String> {
+    let mut image = base_picture(request)?;
+    let layers = layers_of(request)?;
+    let subjects = subjects_of(request)?;
+    layer::compose(&mut image, &layers, &subjects);
+    if let Some(shown) = request["red"].as_u64().and_then(|i| layers.get(i as usize)) {
+        let mask = shown.mask(image.width(), image.height(), &subjects);
+        for (pixel, m) in image.pixels_mut().zip(mask.pixels()) {
+            let a = m.0[0] as u32 * 120 / 255;
+            for (value, red) in pixel.0.iter_mut().zip([255, 40, 40]) {
+                *value = ((*value as u32 * (255 - a) + red * a) / 255) as u8;
+            }
+        }
+    }
+    image.save(text(request, "out")?).map_err(|e| e.to_string())?;
+    Ok(Value::Null)
 }
 
 /// L'image redressée et recadrée.
@@ -185,6 +250,8 @@ pub fn handle(pipe: Option<&dyn Pipe>, request: &str) -> Result<Value, String> {
             image.to_rgb8().save(text(&request, "out")?).map_err(|e| e.to_string())?;
             Ok(Value::Null)
         }
+        // Une image avec ses calques, pour l'écran.
+        "layers" => layered(&request),
         // De quoi imiter `to` sur une image développée avec `from`.
         "look" => {
             let read = |key: &str| serde_json::from_value::<Recipe>(request[key].clone()).unwrap_or_default();
@@ -274,7 +341,12 @@ fn camera(cmd: &str, request: &Value, t: &Ptp, uploaded: &mut Option<(PathBuf, V
             }
             let mut profile = uploaded.as_ref().map(|u| u.1.clone()).unwrap_or_default();
             fuji::patch_profile(&mut profile, &recipe)?;
-            let jpeg = fuji::convert(t, &profile, request["full"].as_bool().unwrap_or(false)).inspect_err(|_| *uploaded = None)?;
+            let mut jpeg = fuji::convert(t, &profile, request["full"].as_bool().unwrap_or(false)).inspect_err(|_| *uploaded = None)?;
+            // Les calques vont sur le JPEG enregistré, pas sur les aperçus.
+            let layers = layers_of(request)?;
+            if !layers.is_empty() && !request["output"].is_null() {
+                jpeg = layer::render_with(&jpeg, &layers, &subjects_of(request)?)?;
+            }
             let out = Path::new(text(request, "out")?);
             // La taille que l'appareil produit, pour les estimations suivantes.
             let size = image::ImageReader::new(std::io::Cursor::new(&jpeg)).with_guessed_format().ok().and_then(|r| r.into_dimensions().ok());
@@ -304,6 +376,28 @@ mod tests {
         let bytes: Vec<u64> = found.iter().map(|f| f["bytes"].as_u64().unwrap()).collect();
         assert!(bytes[0] > bytes[1] && bytes[2] <= 950, "{bytes:?}");
         assert_eq!((found[0]["width"].as_u64(), found[1]["height"].as_u64()), (Some(6000), Some(200)));
+    }
+
+    #[test]
+    fn layers_change_only_their_area() {
+        let dir = std::env::temp_dir();
+        let id = std::process::id();
+        let (picture, mask, out) = (dir.join(format!("l{id}.jpg")), dir.join(format!("l{id}.gray")), dir.join(format!("l{id}-out.jpg")));
+        image::RgbImage::from_pixel(64, 48, image::Rgb([200, 200, 200])).save(&picture).unwrap();
+        // Un sujet à gauche : le fond, à droite, perd un diaphragme.
+        std::fs::write(&mask, (0..64 * 48).map(|i| if i % 64 < 32 { 255u8 } else { 0 }).collect::<Vec<_>>()).unwrap();
+        // Le même format que celui envoyé par Layers.kt.
+        let request = json!({
+            "picture": picture, "out": out, "edge": 1440, "red": -1,
+            "layers": [{ "shape": { "Subject": { "picked": [] } }, "outside": true, "tune": { "exposure": -1.0 } }],
+            "subjects": [{ "path": mask, "w": 64, "h": 48 }],
+        });
+        layered(&request).unwrap();
+        let image = image::open(&out).unwrap().to_rgb8();
+        assert!(image.get_pixel(10, 24).0[0] > 190 && image.get_pixel(54, 24).0[0] < 160);
+        for file in [picture, mask, out] {
+            std::fs::remove_file(file).unwrap();
+        }
     }
 
     #[test]

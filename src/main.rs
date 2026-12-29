@@ -8,6 +8,7 @@ mod approx;
 mod app;
 mod auto;
 mod camera;
+mod detect;
 mod edit;
 mod effects;
 mod folder;

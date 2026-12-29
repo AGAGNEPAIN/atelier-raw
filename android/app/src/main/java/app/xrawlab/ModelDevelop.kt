@@ -2,6 +2,7 @@ package app.xrawlab
 
 import android.net.Uri
 import java.io.File
+import org.json.JSONArray
 import org.json.JSONObject
 
 // Le développement par l'appareil : aperçus et JPEG.
@@ -18,15 +19,18 @@ internal fun Model.whole(photo: Photo): File {
     return file
 }
 
-internal fun Model.develop(photo: Photo, recipe: JSONObject, full: Boolean, out: File, format: JSONObject? = null) {
+internal fun Model.develop(photo: Photo, recipe: JSONObject, full: Boolean, out: File, format: JSONObject? = null, masks: List<Mask> = emptyList()) {
     val size = Core.ask("develop", pipe) {
         put("raf", whole(photo).absolutePath)
         put("recipe", recipe)
         put("full", full)
-        // Le recadrage ne concerne que le JPEG enregistré : l'aperçu reste entier.
+        // Recadrage et calques ne concernent que le JPEG enregistré : l'écran les
+        // pose lui-même sur l'aperçu.
         format?.let {
             put("output", it)
             crop(photo)?.let { crop -> put("edit", crop.json()) }
+            put("layers", layers(photo).json())
+            put("subjects", JSONArray(masks.map { mask -> mask.json() }))
         }
         put("out", out.absolutePath)
     } as? JSONObject
@@ -72,9 +76,12 @@ fun Model.export(chosen: List<Photo>, recipe: JSONObject) = task(tr("Developing�
     val format = format()
     chosen.forEachIndexed { i, photo ->
         busy = tr("Developing ${i + 1} of ${chosen.size}…", "Développement ${i + 1} sur ${chosen.size}…")
+        // Les sujets sont cherchés avant de développer : sans eux, pas de fichier.
+        val found = if (layers(photo).wantsSubjects()) findSubjects(photo) else Found(emptyList())
+        found.error?.let { throw RuntimeException(it) }
         last = background {
             val out = File(context.cacheDir, "export.jpg")
-            develop(photo, recipe, true, out, format)
+            develop(photo, recipe, true, out, format, found.masks)
             bytes += out.length()
             storage.save(Kind.JPEG, out, jpegName(photo, recipe)).also { out.delete() }
         }

@@ -6,7 +6,7 @@ use super::fuji;
 use super::Transport;
 use crate::auto;
 use crate::edit::{self, Edit};
-use crate::layer::{self, Layer};
+use crate::layer::Layer;
 use crate::output::Output;
 use crate::raf;
 use crate::recipe::Recipe;
@@ -217,7 +217,7 @@ pub fn run(
                     };
                     let image = image.and_then(|image| match job.layers.is_empty() {
                         true => Ok(image),
-                        false => layer::render(&image, &raf::jpeg_bytes(&job.source)?, &job.layers),
+                        false => crate::detect::render(&image, &raf::jpeg_bytes(&job.source)?, &job.layers),
                     });
                     let outcome = image
                         .and_then(|image| edit::write_export(&image, &job.source, &folder, &job.edit, &output));

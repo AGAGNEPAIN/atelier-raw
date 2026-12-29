@@ -6,6 +6,7 @@ import android.graphics.Matrix
 import android.media.ExifInterface
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -15,15 +16,21 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -41,6 +48,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import java.io.File
+import kotlin.math.abs
 
 /** Le JPEG développé par l'appareil note son sens sans tourner ses pixels. */
 fun upright(file: File): ImageBitmap? {
@@ -55,12 +63,15 @@ fun upright(file: File): ImageBitmap? {
     return Bitmap.createBitmap(bitmap, 0, 0, bitmap.width, bitmap.height, matrix, true).asImageBitmap()
 }
 
-/** Une image qui apparaît en fondu, et passe en fondu à la suivante. */
+/**
+ * Une image. `fade` : elle apparaît en fondu. Sans lui, la suivante la remplace
+ * d'un coup : un fondu entre deux photos assombrit l'écran à mi-chemin.
+ */
 @Composable
-fun Picture(file: File?, modifier: Modifier, scale: ContentScale, backdrop: Color = MaterialTheme.colorScheme.surfaceContainer) {
+fun Picture(file: File?, modifier: Modifier, scale: ContentScale, backdrop: Color = MaterialTheme.colorScheme.surfaceContainer, fade: Boolean = true) {
     val bitmap = remember(file) { file?.let(::upright) }
     Box(modifier.background(backdrop)) {
-        Crossfade(bitmap, animationSpec = tween(220), label = "picture") { shown ->
+        Crossfade(bitmap, animationSpec = if (fade) tween(220) else snap(), label = "picture") { shown ->
             shown?.let { Image(it, null, Modifier.fillMaxSize(), contentScale = scale) }
         }
     }
@@ -141,4 +152,51 @@ fun ToolItem(icon: Int, label: String, active: Boolean = false, enabled: Boolean
         Icon(painterResource(icon), null, Modifier.size(24.dp), tint = color)
         Text(label, Modifier.padding(top = 4.dp), style = MaterialTheme.typography.labelMedium, color = color, maxLines = 1)
     }
+}
+
+/** Le nom d'un réglage, sa valeur, et de quoi revenir en arrière quand `reset` est donné. */
+@Composable
+fun SettingName(title: String, shown: String, reset: String?, onReset: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        reset?.let {
+            Text(it, Modifier.clickable(onClick = onReset).padding(horizontal = 12.dp), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
+        }
+        Text(shown, style = MaterialTheme.typography.labelLarge)
+    }
+}
+
+/**
+ * Un curseur sous son nom. `key` : ce qu'il règle. Il garde sa position exacte
+ * pendant le geste ; `onChange` arrondit au pas `step`.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun NamedSlider(
+    key: Any,
+    title: String,
+    shown: String,
+    value: Float,
+    range: ClosedFloatingPointRange<Float>,
+    step: Float,
+    reset: String?,
+    onReset: () -> Unit,
+    onChange: (Float) -> Unit,
+    onFinished: () -> Unit = {},
+) {
+    SettingName(title, shown, reset, onReset)
+    val held = value.coerceIn(range.start, range.endInclusive)
+    val slider = remember(key) { SliderState(held, 0, range) }
+    if (abs(slider.value - held) > step * 0.51f) slider.value = held
+    Slider(
+        state = slider,
+        onValueChange = {
+            slider.value = it
+            onChange(it)
+        },
+        modifier = Modifier.height(36.dp),
+        onValueChangeFinished = onFinished,
+        // Quand zéro est au milieu, le curseur se remplit depuis le milieu.
+        track = { if (range.start == -range.endInclusive) SliderDefaults.CenteredTrack(it) else SliderDefaults.Track(it) },
+    )
 }
