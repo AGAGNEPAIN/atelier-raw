@@ -53,7 +53,19 @@ pub(super) fn rendering(ui: &mut egui::Ui, r: &mut Recipe, shot: &Recipe, unset:
 pub(super) fn tones(ui: &mut egui::Ui, r: &mut Recipe, shot: &Recipe, unset: &str) {
     slider(ui, tr("Highlights", "Hautes lumières"), &mut r.highlight, shot.highlight, (-2.0, 4.0), 0.5, 10.0);
     slider(ui, tr("Shadows", "Ombres"), &mut r.shadow, shot.shadow, (-2.0, 4.0), 0.5, 10.0);
-    choice(ui, tr("Dyn. range", "Plage dyn."), &mut r.dr, DYNAMIC_RANGES, shot.dr, unset);
+    // Pas au-delà de la prise de vue : une recette plus haute est ramenée.
+    let most = shot.dr.unwrap_or(400);
+    let allowed = &DYNAMIC_RANGES[..DYNAMIC_RANGES.iter().take_while(|c| c.0 <= most).count()];
+    let mut dr = r.dr.map(|v| v.min(most));
+    let before = dr;
+    choice(ui, tr("Dyn. range", "Plage dyn."), &mut dr, allowed, shot.dr, unset);
+    if dr != before {
+        r.dr = dr;
+    }
+    if r.dr.is_some_and(|v| v > most) {
+        let note = tf!("Shot in DR{most}: developed in DR{most}", "Prise en DR{most} : développée en DR{most}");
+        ui.label(egui::RichText::new(note).color(MUTED).size(11.0));
+    }
 }
 
 /// Balance des blancs et couleur.

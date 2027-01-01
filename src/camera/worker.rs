@@ -62,6 +62,7 @@ struct Uploaded {
     path: PathBuf,
     generation: u64,
     profile: Vec<u8>,
+    shot_dr: Option<i32>,
 }
 
 fn prepare<'a>(
@@ -76,7 +77,7 @@ fn prepare<'a>(
         let raf = std::fs::read(path).map_err(|e| tf!("can't read the file: {e}", "lecture impossible : {e}"))?;
         fuji::upload(t, &raf)?;
         let profile = fuji::shot_profile(t)?;
-        *cache = Some(Uploaded { path: path.to_path_buf(), generation, profile });
+        *cache = Some(Uploaded { path: path.to_path_buf(), generation, profile, shot_dr: raf::shot_dr(path) });
     }
     Ok(cache.as_ref().unwrap_or_else(|| panic!("{}", tr("RAF sent", "RAF envoyé"))))
 }
@@ -90,7 +91,7 @@ fn develop(
 ) -> Result<Vec<u8>, String> {
     let up = prepare(t, cache, &job.source, generation)?;
     let mut profile = up.profile.clone();
-    fuji::patch_profile(&mut profile, &job.recipe)?;
+    fuji::patch_profile(&mut profile, &job.recipe, up.shot_dr)?;
     let result = fuji::convert(t, &profile, full);
     if result.is_err() {
         // L'état de l'appareil est incertain : renvoyer le RAF la prochaine fois.

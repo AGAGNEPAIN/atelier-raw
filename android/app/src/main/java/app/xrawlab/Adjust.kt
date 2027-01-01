@@ -18,6 +18,7 @@ import androidx.compose.material3.ExposedDropdownMenuAnchorType
 import androidx.compose.material3.ExposedDropdownMenuBox
 import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Tab
@@ -137,7 +138,11 @@ fun AdjustPanel(model: Model, recipe: JSONObject, shot: JSONObject?, change: (JS
                     }
                     is Setting.Choice -> {
                         SettingName(setting.title, "", reset) { set(setting.key, null) }
-                        val offered = choices.getJSONArray(setting.list).pairs()
+                        // La plage dynamique ne dépasse pas celle de la prise de vue.
+                        val most = shot?.number("dr")?.takeIf { setting.key == "dr" }
+                        val offered = choices.getJSONArray(setting.list).pairs().filter { most == null || it.first <= most }
+                        val wanted = value
+                        val value = if (most != null && wanted != null) minOf(wanted, most) else wanted
                         if (setting.menu) {
                             Select(offered, value) { set(setting.key, it) }
                         } else {
@@ -146,6 +151,9 @@ fun AdjustPanel(model: Model, recipe: JSONObject, shot: JSONObject?, change: (JS
                             LazyRow(state = row, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 items(offered) { (code, name) -> FilterChip(value == code, { set(setting.key, code) }, { Text(name) }) }
                             }
+                        }
+                        if (most != null && wanted != null && wanted > most) {
+                            Text(model.tr("Shot in DR$most: developed in DR$most", "Prise en DR$most : développée en DR$most"), style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }

@@ -20,7 +20,7 @@ struct Session {
     /// Numéro de la prochaine transaction PTP.
     transaction: u32,
     /// Le RAF resté dans l'appareil et ses réglages de prise de vue.
-    uploaded: Option<(PathBuf, Vec<u8>)>,
+    uploaded: Option<(PathBuf, Vec<u8>, Option<i32>)>,
 }
 
 static SESSION: Mutex<Session> = Mutex::new(Session { transaction: 0, uploaded: None });
@@ -283,7 +283,7 @@ fn card_file(request: &Value) -> CardFile {
     }
 }
 
-fn camera(cmd: &str, request: &Value, t: &Ptp, uploaded: &mut Option<(PathBuf, Vec<u8>)>) -> Result<Value, String> {
+fn camera(cmd: &str, request: &Value, t: &Ptp, uploaded: &mut Option<(PathBuf, Vec<u8>, Option<i32>)>) -> Result<Value, String> {
     match cmd {
         "connect" => {
             *uploaded = None;
@@ -337,10 +337,11 @@ fn camera(cmd: &str, request: &Value, t: &Ptp, uploaded: &mut Option<(PathBuf, V
                 *uploaded = None;
                 let bytes = std::fs::read(&raf).map_err(|e| tf!("can't read the file: {e}", "lecture impossible : {e}"))?;
                 fuji::upload(t, &bytes)?;
-                *uploaded = Some((raf, fuji::shot_profile(t)?));
+                let shot_dr = raf::shot_dr(&raf);
+                *uploaded = Some((raf, fuji::shot_profile(t)?, shot_dr));
             }
             let mut profile = uploaded.as_ref().map(|u| u.1.clone()).unwrap_or_default();
-            fuji::patch_profile(&mut profile, &recipe)?;
+            fuji::patch_profile(&mut profile, &recipe, uploaded.as_ref().and_then(|u| u.2))?;
             let mut jpeg = fuji::convert(t, &profile, request["full"].as_bool().unwrap_or(false)).inspect_err(|_| *uploaded = None)?;
             // Les calques vont sur le JPEG enregistré, pas sur les aperçus.
             let layers = layers_of(request)?;

@@ -52,12 +52,18 @@ mod field {
 const PARAMS_AT: usize = 0x201;
 
 /// Écrit la recette dans le profil renvoyé par l'appareil, sans toucher au reste.
-pub fn patch_profile(profile: &mut [u8], r: &Recipe) -> Result<(), String> {
+/// `shot_dr` : la plage dynamique notée dans le fichier.
+pub fn patch_profile(profile: &mut [u8], r: &Recipe, shot_dr: Option<i32>) -> Result<(), String> {
     if profile.len() < PARAMS_AT + 4 {
         return Err(tf!("unexpected development profile ({} bytes)", "profil de développement inattendu ({} octets)", profile.len()));
     }
     let count = u16::from_le_bytes([profile[0], profile[1]]) as usize;
     let available = count.min((profile.len() - PARAMS_AT) / 4);
+    // Un RAW ne se développe pas au-delà de la plage dynamique de sa prise de
+    // vue : il n'a pas la réserve, et l'appareil rend une image verte.
+    let at = PARAMS_AT + field::DR * 4;
+    let taken = profile.get(at..at + 4).and_then(|b| b.try_into().ok()).map(i32::from_le_bytes);
+    let most = [taken, shot_dr].into_iter().flatten().filter(|v| matches!(v, 100 | 200 | 400)).min();
     let mut set = |index: usize, value: Option<i32>| {
         if let Some(v) = value
             && index < available {
@@ -66,7 +72,7 @@ pub fn patch_profile(profile: &mut [u8], r: &Recipe) -> Result<(), String> {
             }
     };
     set(field::EXPOSURE, r.exposure);
-    set(field::DR, r.dr);
+    set(field::DR, r.dr.map(|dr| most.map_or(dr, |most| dr.min(most))));
     set(field::DR_PRIORITY, r.dr_priority);
     set(field::FILM, r.film);
     set(field::GRAIN, r.grain);
@@ -499,10 +505,23 @@ mod tests {
         let mut profile = vec![0u8; 0x275];
         profile[0] = 29;
         let recipe = Recipe { film: Some(11), wb: Some(32775), highlight: Some(-15), ..Default::default() };
-        patch_profile(&mut profile, &recipe).unwrap();
+        patch_profile(&mut profile, &recipe, None).unwrap();
         let at = |i: usize| i32::from_le_bytes(profile[0x201 + i * 4..0x205 + i * 4].try_into().unwrap());
         assert_eq!((at(7), at(10), at(11), at(15)), (11, 2, 32775, -15));
         assert_eq!((at(4), at(8), at(16)), (0, 0, 0));
+    }
+
+    #[test]
+    fn the_dynamic_range_never_exceeds_the_shot() {
+        let dr = |taken: i32, shot: Option<i32>, wanted: i32| {
+            let mut profile = vec![0u8; 0x275];
+            profile[0] = 29;
+            profile[0x201 + 5 * 4..0x205 + 5 * 4].copy_from_slice(&taken.to_le_bytes());
+            patch_profile(&mut profile, &Recipe { dr: Some(wanted), ..Default::default() }, shot).unwrap();
+            i32::from_le_bytes(profile[0x201 + 5 * 4..0x205 + 5 * 4].try_into().unwrap())
+        };
+        assert_eq!((dr(200, Some(200), 400), dr(200, None, 400), dr(0, Some(200), 400)), (200, 200, 200));
+        assert_eq!((dr(400, Some(400), 200), dr(200, Some(200), 100), dr(0, None, 400)), (200, 100, 400));
     }
 
     /// Un appareil à sept emplacements qui refuse éventuellement une propriété.

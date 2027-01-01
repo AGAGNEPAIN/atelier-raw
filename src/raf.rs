@@ -70,6 +70,11 @@ fn shot_of(x: &exif::Exif) -> Recipe {
     shot
 }
 
+/// La plage dynamique de la prise de vue, si le fichier la note.
+pub fn shot_dr(path: &Path) -> Option<i32> {
+    info(&jpeg_bytes(path).ok()?).shot.dr
+}
+
 pub fn info(jpeg: &[u8]) -> Info {
     let Some(x) = exif_of(jpeg) else { return Info::default() };
     let get = |tag| {
